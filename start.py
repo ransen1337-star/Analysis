@@ -1,11 +1,15 @@
 import uvicorn
 
+from main.core.local_config import apply_local_config_environment
 from main.core.runtime import build_runtime_urls
 from main.core.runtime import resolve_host
 from main.core.runtime import resolve_port
 from main.core.changelog import print_changelog
 from main.core.version import check_for_update
 from main.core.version import log_version_check
+
+
+apply_local_config_environment()
 
 
 ASCII_BANNER = r"""

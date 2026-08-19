@@ -238,7 +238,16 @@ Default local URLs:
 http://127.0.0.1:8000
 http://127.0.0.1:8000/docs
 http://127.0.0.1:8000/openapi.json
+http://127.0.0.1:8000/console
 ```
+
+## Local Console
+
+`/console` is a built-in local control surface for link parsing, share-card previews, render metrics, GitHub rate-limit status, license information, version checks, and the English changelog. It is available only from the machine running Cortex.
+
+The console can store GitHub credentials, renderer options, and HTTP/HTTPS proxy settings in `.cortex/config.json`. This local file is ignored by Git and sensitive values are never returned to the browser. Settings take effect after a service restart.
+
+The update panel creates a local restore point before downloading the official `main` branch, installing dependencies, and restarting Cortex. A recent restore point can be selected from the console if an update needs to be reversed.
 
 ## Example Endpoints
 

@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Cortex Console</title>
+    <link rel="stylesheet" href="/console/console.css">
+    <script src="https://unpkg.com/lucide@0.468.0/dist/umd/lucide.min.js" defer></script>
+    <script src="/console/console.js" defer></script>
+  </head>
+  <body>
+    <a class="skip-link" href="#main">Skip to content</a>
+    <div class="shell">
+      <aside class="sidebar">
+        <div class="brand"><span class="brand-mark">C</span><span>CORTEX</span></div>
+        <nav aria-label="Console navigation">
+          <a class="nav-item active" href="#workbench"><i data-lucide="terminal-square"></i><span data-i18n="navWorkbench">链接工作台</span></a>
+          <a class="nav-item" href="#runtime"><i data-lucide="activity"></i><span data-i18n="navRuntime">运行状态</span></a>
+          <a class="nav-item" href="#github"><i data-lucide="github"></i><span>GitHub</span></a>
+          <a class="nav-item" href="#settings"><i data-lucide="sliders-horizontal"></i><span data-i18n="navSettings">本机设置</span></a>
+          <a class="nav-item" href="#updates"><i data-lucide="refresh-cw"></i><span data-i18n="navUpdates">更新与还原</span></a>
+        </nav>
+        <div class="sidebar-footer"><span class="live-dot"></span><span data-i18n="localOnly">仅本机访问</span></div>
+      </aside>
+      <main id="main">
+        <div id="toast" class="toast" role="status" aria-live="polite"></div>
+        <header class="topbar">
+          <div><p class="eyebrow">CORTEX / CONTROL</p><h1 data-i18n="title">本机控制台</h1></div>
+          <div class="top-actions"><button id="language-toggle" class="icon-button" aria-label="Switch language" title="Switch language">EN</button><a class="icon-button" href="/docs" aria-label="Open API docs" title="API docs" target="_blank"><i data-lucide="book-open"></i></a></div>
+        </header>
+
+        <section id="workbench" class="section reveal-section">
+          <div class="section-title"><div><p class="eyebrow">WORKBENCH</p><h2 data-i18n="workbenchTitle">解析与卡片工作台</h2></div><span id="workbench-status" class="status-chip idle" data-i18n="ready">就绪</span></div>
+          <div class="workbench-grid">
+            <form id="inspect-form" class="panel form-panel">
+              <label for="link-input" data-i18n="linkLabel">公开链接</label>
+              <textarea id="link-input" rows="4" placeholder="https://github.com/owner/repository" required></textarea>
+              <div class="control-grid">
+                <label><span data-i18n="output">输出</span><select id="mode-select"><option value="png">PNG</option><option value="svg">SVG</option></select></label>
+                <label><span data-i18n="preset">PNG 预设</span><select id="preset-select"><option value="performance">performance</option><option value="balanced" selected>balanced</option><option value="quality">quality</option></select></label>
+                <label><span data-i18n="githubStyle">GitHub 卡片</span><select id="style-select"><option value="cortex">Cortex</option><option value="official">Official</option></select></label>
+              </div>
+              <button id="inspect-button" class="primary-button" type="submit"><i data-lucide="play"></i><span data-i18n="inspect">开始解析</span></button>
+              <p id="inspect-error" class="form-error" role="alert"></p>
+            </form>
+            <div class="panel preview-panel">
+              <div class="panel-header"><span data-i18n="cardPreview">卡片预览</span><div class="panel-actions"><a id="card-download" class="icon-button disabled" aria-label="Download card" title="Download"><i data-lucide="download"></i></a><button id="copy-card-url" class="icon-button" aria-label="Copy API URL" title="Copy API URL" disabled><i data-lucide="copy"></i></button></div></div>
+              <div id="card-preview" class="preview-empty"><i data-lucide="image"></i><span data-i18n="previewEmpty">解析后将在此显示分享卡片</span></div>
+            </div>
+          </div>
+          <div class="panel result-panel"><div class="panel-header"><span data-i18n="result">解析结果</span><button id="copy-result" class="icon-button" aria-label="Copy result" title="Copy result" disabled><i data-lucide="copy"></i></button></div><pre id="result-output" aria-live="polite">{}</pre></div>
+        </section>
+
+        <section id="runtime" class="section reveal-section">
+          <div class="section-title"><div><p class="eyebrow">RUNTIME</p><h2 data-i18n="runtimeTitle">运行状态</h2></div><button class="secondary-button refresh-state"><i data-lucide="refresh-cw"></i><span data-i18n="refresh">刷新</span></button></div>
+          <div id="runtime-cards" class="metric-grid"></div>
+          <div class="two-column"><div class="panel"><div class="panel-header"><span data-i18n="renderMetrics">渲染指标</span></div><dl id="render-metrics" class="data-list"></dl></div><div class="panel"><div class="panel-header"><span data-i18n="protocol">协议与入口</span></div><dl id="service-details" class="data-list"></dl></div></div>
+        </section>
+
+        <section id="github" class="section reveal-section">
+          <div class="section-title"><div><p class="eyebrow">GITHUB</p><h2 data-i18n="githubTitle">GitHub 配额</h2></div><button class="secondary-button refresh-state"><i data-lucide="refresh-cw"></i><span data-i18n="refresh">刷新</span></button></div>
+          <div class="two-column"><div class="panel quota-panel"><div id="quota-value" class="quota-value">--</div><p id="quota-label" class="muted">--</p><div class="quota-track"><span id="quota-bar"></span></div><p id="quota-reset" class="muted">--</p></div><div class="panel"><div class="panel-header"><span data-i18n="license">许可证</span></div><dl id="license-details" class="data-list"></dl></div></div>
+        </section>
+
+        <section id="settings" class="section reveal-section">
+          <div class="section-title"><div><p class="eyebrow">SETTINGS</p><h2 data-i18n="settingsTitle">本机设置</h2></div><span class="status-chip warning" data-i18n="restartHint">保存后需重启</span></div>
+          <form id="settings-form" class="panel settings-form">
+            <div class="settings-grid">
+              <label><span>GitHub Token</span><input id="github-token" type="password" autocomplete="off" placeholder="github_pat_..."><small id="token-state"></small><span class="clear-setting"><input id="clear-github-token" type="checkbox">Clear saved value</span></label>
+              <label><span data-i18n="renderer">渲染后端</span><select id="renderer-setting"><option value="auto">CairoSVG</option><option value="cairosvg">CairoSVG (forced)</option><option value="chromium">Chromium</option></select></label>
+              <label class="switch-row"><span data-i18n="gpu">GPU 栅格化</span><input id="gpu-setting" type="checkbox"><span class="switch"></span></label>
+              <label><span data-i18n="concurrency">最大并发</span><input id="concurrency-setting" type="number" min="1" max="32" placeholder="16"></label>
+              <label><span data-i18n="font">卡片字体</span><input id="font-setting" type="text" placeholder="System font stack"></label>
+              <label><span data-i18n="browser">Chromium 路径</span><input id="browser-setting" type="text" placeholder="Optional"></label>
+              <label><span>HTTP Proxy</span><input id="http-proxy" type="password" autocomplete="off" placeholder="http://127.0.0.1:7890"><small id="http-proxy-state"></small><span class="clear-setting"><input id="clear-http-proxy" type="checkbox">Clear saved value</span></label>
+              <label><span>HTTPS Proxy</span><input id="https-proxy" type="password" autocomplete="off" placeholder="http://127.0.0.1:7890"><small id="https-proxy-state"></small><span class="clear-setting"><input id="clear-https-proxy" type="checkbox">Clear saved value</span></label>
+              <label><span>NO_PROXY</span><input id="no-proxy" type="text" placeholder="localhost,127.0.0.1"></label>
+            </div>
+            <div class="settings-actions"><button class="primary-button" type="submit"><i data-lucide="save"></i><span data-i18n="saveSettings">保存设置</span></button><button id="restart-button" class="secondary-button" type="button"><i data-lucide="rotate-cw"></i><span data-i18n="restart">重启服务</span></button><p id="settings-message" aria-live="polite"></p></div>
+          </form>
+        </section>
+
+        <section id="updates" class="section reveal-section">
+          <div class="section-title"><div><p class="eyebrow">UPDATES</p><h2 data-i18n="updatesTitle">更新与还原</h2></div><button id="update-button" class="primary-button"><i data-lucide="download"></i><span data-i18n="downloadUpdate">下载并重启</span></button></div>
+          <div class="two-column"><div class="panel"><div class="panel-header"><span data-i18n="versionStatus">版本状态</span></div><dl id="version-details" class="data-list"></dl><pre id="changelog-output" class="changelog"></pre></div><div class="panel"><div class="panel-header"><span data-i18n="restorePoints">本地还原点</span></div><div id="restore-points" class="restore-list"></div><p id="update-message" aria-live="polite" class="muted"></p></div></div>
+        </section>
+      </main>
+    </div>
+  </body>
+</html>

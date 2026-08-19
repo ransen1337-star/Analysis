@@ -4,6 +4,8 @@ from urllib.parse import urlsplit
 
 import httpx
 
+from main.core.local_config import get_setting
+
 
 DEFAULT_REMOTE_IMAGE_ACCEPT = "image/avif,image/webp,image/apng,image/svg+xml,image/*,*/*;q=0.8"
 DEFAULT_REMOTE_IMAGE_HEADERS = {
@@ -28,15 +30,26 @@ BILIBILI_ASSET_HOST_SUFFIXES = (
 
 
 def create_http_client(timeout: int) -> httpx.Client:
+    proxy = get_setting("https_proxy") or get_setting("http_proxy")
+    client_options: dict[str, Any] = {"follow_redirects": True, "timeout": timeout}
+    if proxy:
+        proxy_transport = httpx.HTTPTransport(proxy=str(proxy), http2=True)
+        no_proxy_transport = httpx.HTTPTransport(http2=True)
+        mounts: dict[str, httpx.BaseTransport] = {"http://": proxy_transport, "https://": proxy_transport}
+        for raw_host in str(get_setting("no_proxy", "")).split(","):
+            host = raw_host.strip().lstrip(".")
+            if host:
+                mounts[f"all://{host}"] = no_proxy_transport
+        client_options.update({"mounts": mounts, "trust_env": False})
     try:
-        return httpx.Client(http2=True, follow_redirects=True, timeout=timeout)
+        return httpx.Client(http2=True, **client_options)
     except ImportError:
         try:
-            return httpx.Client(follow_redirects=True, timeout=timeout)
+            return httpx.Client(**client_options)
         except httpx.InvalidURL:
-            return httpx.Client(follow_redirects=True, timeout=timeout, trust_env=False)
+            return httpx.Client(**client_options, trust_env=False)
     except httpx.InvalidURL:
-        return httpx.Client(http2=True, follow_redirects=True, timeout=timeout, trust_env=False)
+        return httpx.Client(http2=True, **client_options, trust_env=False)
 
 
 def coerce_string(value: Any) -> str | None:

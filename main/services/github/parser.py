@@ -19,6 +19,7 @@ from main.services.share_card import ShareCardSidebarContributor
 from main.services.share_card import ShareCardSidebarLanguage
 from main.services.share_card import render_share_card_svg
 from main.services.utils import create_http_client
+from main.core.local_config import get_setting
 
 
 GITHUB_API_BASE = "https://api.github.com"
@@ -91,7 +92,7 @@ class GithubParserService:
 
     def get_rate_limit(self) -> GithubRateLimitResponse:
         headers = {"Accept": "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28"}
-        token = os.getenv("GITHUB_TOKEN", "").strip()
+        token = str(get_setting("github_token", "")).strip()
         if token:
             headers["Authorization"] = f"Bearer {token}"
         try:
@@ -120,13 +121,17 @@ class GithubParserService:
         if owner is None or name is None:
             raise InvalidGithubUrlError("Only public github.com repository links are supported")
         headers = {"Accept": "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28"}
-        token = os.getenv("GITHUB_TOKEN", "").strip()
+        token = str(get_setting("github_token", "")).strip()
         if token:
             headers["Authorization"] = f"Bearer {token}"
         try:
             response = self._http_client.get(f"{GITHUB_API_BASE}/repos/{owner}/{name}", headers=headers)
             response.raise_for_status()
             payload = response.json()
+        except httpx.HTTPStatusError as error:
+            if error.response.status_code in {403, 429}:
+                raise GithubExtractionError("GitHub API rate limit reached. Configure GITHUB_TOKEN or use the official card style.") from error
+            raise GithubExtractionError("Unable to load GitHub repository metadata right now") from error
         except (httpx.HTTPError, ValueError) as error:
             raise GithubExtractionError("Unable to load GitHub repository metadata right now") from error
         if not isinstance(payload, dict) or not payload.get("full_name"):

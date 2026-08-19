@@ -2,6 +2,14 @@
 
 All notable changes to Cortex are documented in this file.
 
+## Unreleased
+
+### Added
+
+- A loopback-only local console for link inspection, card previews, service status, GitHub budget visibility, and local renderer settings.
+- Local configuration storage for GitHub credentials, renderer preferences, and HTTP/HTTPS proxy settings.
+- Guided local update, restart, restore-point creation, and restore workflows.
+
 ## 1.1.0
 
 ### Added

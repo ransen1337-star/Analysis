@@ -1,11 +1,16 @@
 import os
+from pathlib import Path
 from typing import Any
 from collections.abc import Callable
 from urllib.parse import quote_plus
 from urllib.parse import unquote_plus
 
 from fastapi import FastAPI, HTTPException, Query, Request
-from fastapi.responses import RedirectResponse, Response
+from fastapi.responses import FileResponse, RedirectResponse, Response
+
+from main.core.local_config import apply_local_config_environment
+
+apply_local_config_environment()
 
 from main.api.examples import BILIBILI_VIDEO_ANALYSIS_EXAMPLES
 from main.api.examples import DOUYIN_VIDEO_ANALYSIS_EXAMPLES
@@ -14,6 +19,18 @@ from main.api.examples import build_json_example_response
 from main.core.branding import PROJECT_DESCRIPTION
 from main.core.branding import PROJECT_NAME
 from main.core.branding import PROJECT_VERSION
+from main.core.changelog import CHANGELOG_PATH
+from main.core.local_config import safe_config_view
+from main.core.local_config import save_local_config
+from main.core.runtime import build_runtime_urls
+from main.core.runtime import resolve_host
+from main.core.runtime import resolve_port
+from main.core.update_service import get_update_state
+from main.core.update_service import list_restore_points
+from main.core.update_service import request_restore
+from main.core.update_service import request_restart
+from main.core.update_service import request_update
+from main.core.version import check_for_update
 from main.services import BilibiliExtractionError
 from main.services import BilibiliParserService
 from main.services import DouyinExtractionError
@@ -36,11 +53,14 @@ from main.services.utils import DOUYIN_ASSET_REFERER
 from main.services.utils import build_remote_asset_request_headers
 from main.services.utils import create_http_client
 from main.services.utils import normalize_remote_asset_url
+from main.services.github.parser import extract_github_repository
+from main.services.github.parser import normalize_github_url
 
 
 APP_TITLE = PROJECT_NAME
 APP_VERSION = PROJECT_VERSION
 SHARE_CARD_ASSET_PROXY_PATH = "/api/v1/share-card/assets"
+CONSOLE_ROOT = Path(__file__).resolve().parents[1] / "console"
 ASSET_PROXY_CLIENT = create_http_client(20)
 
 VideoService = BilibiliParserService | DouyinParserService
@@ -138,6 +158,78 @@ def register_routes(
     @app.get("/health", tags=["Cortex"], summary="Health Check")
     def health() -> dict[str, str]:
         return {"status": "ok"}
+
+    @app.get("/console", include_in_schema=False)
+    def console(request: Request) -> FileResponse:
+        require_local_console(request)
+        return FileResponse(CONSOLE_ROOT / "index.html", media_type="text/html")
+
+    @app.get("/console/{asset_path:path}", include_in_schema=False)
+    def console_asset(request: Request, asset_path: str) -> FileResponse:
+        require_local_console(request)
+        candidate = (CONSOLE_ROOT / asset_path).resolve()
+        if CONSOLE_ROOT not in candidate.parents or not candidate.is_file():
+            raise HTTPException(status_code=404, detail="Console asset was not found")
+        return FileResponse(candidate)
+
+    @app.get("/LICENSE", include_in_schema=False)
+    def license_file() -> FileResponse:
+        return FileResponse(Path(__file__).resolve().parents[2] / "LICENSE", media_type="text/plain")
+
+    @app.get("/LICENSE.zh-CN.md", include_in_schema=False)
+    def license_zh_file() -> FileResponse:
+        return FileResponse(Path(__file__).resolve().parents[2] / "LICENSE.zh-CN.md", media_type="text/plain")
+
+    @app.get("/api/v1/console/state", include_in_schema=False)
+    def console_state(request: Request) -> dict[str, Any]:
+        require_local_console(request)
+        try:
+            rate_limit: dict[str, Any] = github_service.get_rate_limit().model_dump(mode="json")
+        except GithubExtractionError as error:
+            rate_limit = {"error": error.message}
+        return {
+            "project": {"name": PROJECT_NAME, "version": PROJECT_VERSION, "description": PROJECT_DESCRIPTION},
+            "runtime": build_runtime_urls(resolve_host(), resolve_port()).__dict__,
+            "version_check": check_for_update().__dict__,
+            "changelog": read_changelog(),
+            "license": {"name": "PolyForm Noncommercial 1.0.0", "url": "/LICENSE", "zh_url": "/LICENSE.zh-CN.md"},
+            "renderer": get_share_card_render_metrics(),
+            "github_rate_limit": rate_limit,
+            "settings": safe_config_view(),
+            "update": get_update_state(),
+            "restore_points": list_restore_points(),
+        }
+
+    @app.put("/api/v1/console/settings", include_in_schema=False)
+    def console_settings(request: Request, payload: dict[str, Any]) -> dict[str, Any]:
+        require_local_console(request)
+        validated = validate_console_settings(payload)
+        return {"settings": save_local_config(validated), "restart_required": True}
+
+    @app.post("/api/v1/console/inspect", include_in_schema=False)
+    def console_inspect(request: Request, payload: dict[str, Any]) -> dict[str, Any]:
+        require_local_console(request)
+        url = str(payload.get("url") or "").strip()
+        if not url:
+            raise HTTPException(status_code=400, detail="A public link is required")
+        return inspect_console_url(url, bilibili_service, douyin_service, github_service, payload)
+
+    @app.post("/api/v1/console/update", include_in_schema=False)
+    def console_update(request: Request) -> dict[str, Any]:
+        require_local_console(request)
+        return request_update()
+
+    @app.post("/api/v1/console/restart", include_in_schema=False)
+    def console_restart(request: Request) -> dict[str, Any]:
+        require_local_console(request)
+        return request_restart()
+
+    @app.post("/api/v1/console/restore/{point_id}", include_in_schema=False)
+    def console_restore(request: Request, point_id: str, confirm: bool = Query(False)) -> dict[str, Any]:
+        require_local_console(request)
+        if not confirm:
+            raise HTTPException(status_code=400, detail="Restore requires explicit confirmation")
+        return request_restore(point_id)
 
     @app.get(
         "/api/v1/share-card/render-metrics",
@@ -500,6 +592,92 @@ def run_platform_analysis(
         raise HTTPException(status_code=400, detail=error.message) from error
     except extraction_errors as error:
         raise HTTPException(status_code=502, detail=error.message) from error
+
+
+def require_local_console(request: Request) -> None:
+    host = request.client.host if request.client else ""
+    if host not in {"127.0.0.1", "::1", "localhost", "testclient"}:
+        raise HTTPException(status_code=403, detail="The Cortex console is available only from this computer")
+
+
+def read_changelog() -> str:
+    try:
+        return CHANGELOG_PATH.read_text(encoding="utf-8")
+    except OSError:
+        return ""
+
+
+def validate_console_settings(payload: dict[str, Any]) -> dict[str, Any]:
+    renderer = str(payload.get("renderer") or "auto").strip().lower()
+    if renderer not in {"auto", "cairosvg", "chromium"}:
+        raise HTTPException(status_code=400, detail="Renderer must be auto, cairosvg, or chromium")
+    try:
+        max_concurrency = int(payload.get("max_concurrency") or 0)
+    except (TypeError, ValueError) as error:
+        raise HTTPException(status_code=400, detail="Maximum concurrency must be a number") from error
+    if max_concurrency and not 1 <= max_concurrency <= 32:
+        raise HTTPException(status_code=400, detail="Maximum concurrency must be between 1 and 32")
+    values: dict[str, Any] = {
+        "renderer": renderer,
+        "gpu": "1" if bool(payload.get("gpu")) else "0",
+        "max_concurrency": str(max_concurrency) if max_concurrency else "",
+    }
+    for field in ("no_proxy", "font_family", "browser_path"):
+        value = payload.get(field)
+        if value is not None:
+            values[field] = str(value).strip()
+    for field in ("github_token", "http_proxy", "https_proxy"):
+        if payload.get(f"clear_{field}"):
+            values[field] = ""
+        elif payload.get(field):
+            values[field] = str(payload[field]).strip()
+    return values
+
+
+def inspect_console_url(
+    url: str,
+    bilibili_service: BilibiliParserService,
+    douyin_service: DouyinParserService,
+    github_service: GithubParserService,
+    options: dict[str, Any],
+) -> dict[str, Any]:
+    mode = str(options.get("mode") or "png").strip().lower()
+    preset = str(options.get("preset") or "balanced").strip().lower()
+    style = str(options.get("style") or "cortex").strip().lower()
+    encoded_url = quote_plus(url)
+    try:
+        if bilibili_service.supports_url(url):
+            result = bilibili_service.parse(url).model_dump(mode="json")
+            card_url = f"/api/v1/bilibili/share-card?url={encoded_url}&mode={mode}&preset={preset}"
+            return {"platform": "bilibili", "result": result, "card_url": card_url}
+        if douyin_service.supports_url(url):
+            result = douyin_service.parse(url).model_dump(mode="json")
+            card_url = f"/api/v1/douyin/share-card?url={encoded_url}&mode={mode}&preset={preset}"
+            return {"platform": "douyin", "result": result, "card_url": card_url}
+        if github_service.supports_url(url):
+            if style == "official":
+                owner, name = extract_github_repository(url) or ("", "")
+                card_url = f"/api/v1/github/share-card?url={encoded_url}&style=official&mode={mode}"
+                return {
+                    "platform": "github",
+                    "result": {
+                        "product": PROJECT_NAME,
+                        "platform": "github",
+                        "repository_id": f"{owner}/{name}",
+                        "canonical_url": normalize_github_url(url),
+                        "card_style": "official",
+                        "metadata": "Official preview does not require GitHub REST API metadata.",
+                    },
+                    "card_url": card_url,
+                }
+            result = github_service.parse(url).model_dump(mode="json")
+            card_url = f"/api/v1/github/share-card?url={encoded_url}&style={style}&mode={mode}&preset={preset}"
+            return {"platform": "github", "result": result, "card_url": card_url}
+    except (BilibiliExtractionError, DouyinExtractionError, GithubExtractionError) as error:
+        raise HTTPException(status_code=502, detail=error.message) from error
+    except (InvalidBilibiliUrlError, InvalidDouyinUrlError, InvalidGithubUrlError) as error:
+        raise HTTPException(status_code=400, detail=error.message) from error
+    raise HTTPException(status_code=400, detail="Only public Bilibili, Douyin, and GitHub links are supported")
 
 
 app = create_app()
