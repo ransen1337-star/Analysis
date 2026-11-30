@@ -19,14 +19,14 @@ from main.services.share_card import ShareCardSidebarContributor
 from main.services.share_card import ShareCardSidebarLanguage
 from main.services.share_card import render_share_card_svg
 from main.services.utils import create_http_client
-from main.core.local_config import get_setting
+from main.config import get_setting
 
 
 GITHUB_API_BASE = "https://api.github.com"
 GITHUB_HOSTS = {"github.com", "www.github.com"}
 GITHUB_URL_PATTERN = re.compile(r"https?://(?:www\.)?github\.com/[^\s<>'\"）)】]+", re.IGNORECASE)
 TRAILING_URL_PUNCTUATION = ".,;!?，。；！？、)]）】>"
-HTTP_CLIENT = create_http_client(20)
+HTTP_CLIENT = create_http_client()
 
 
 class GithubExtractionError(Exception):
@@ -49,6 +49,7 @@ class GithubRepository:
     avatar_url: str | None
     language: str | None
     languages: tuple[str, ...]
+    language_bytes: dict[str, int]
     contributor_count: int | None
     contributors: tuple[tuple[str, str | None], ...]
     stars: int
@@ -117,6 +118,14 @@ class GithubParserService:
         )
 
     def fetch(self, url: str) -> GithubRepository:
+        import hashlib
+        from main.core.cache import TTLCache
+        if not hasattr(self, '_cache'):
+            self._cache = TTLCache(ttl=get_setting("parser_cache_ttl"), capacity=get_setting("parser_cache_capacity"))
+        token_key = hashlib.sha256(str(get_setting('github_token','')).encode()).hexdigest()
+        return self._cache.get((normalize_github_url(url), token_key), lambda:self._fetch(url))
+
+    def _fetch(self, url: str) -> GithubRepository:
         owner, name = extract_github_repository(url) or (None, None)
         if owner is None or name is None:
             raise InvalidGithubUrlError("Only public github.com repository links are supported")
@@ -137,7 +146,10 @@ class GithubParserService:
         if not isinstance(payload, dict) or not payload.get("full_name"):
             raise GithubExtractionError("GitHub returned an invalid repository response")
         license_data = payload.get("license") if isinstance(payload.get("license"), dict) else {}
-        languages = self.fetch_languages(owner, name, headers)
+        if payload.get("private") or payload.get("visibility", "public") != "public":
+            raise GithubExtractionError("Only public repositories are supported")
+        language_bytes = self.fetch_languages(owner, name, headers)
+        languages = tuple(language_bytes)
         contributor_count = self.fetch_contributor_count(owner, name, headers)
         contributors = self.fetch_contributors(owner, name, headers)
         return GithubRepository(
@@ -149,6 +161,7 @@ class GithubParserService:
             avatar_url=coerce_text((payload.get("owner") or {}).get("avatar_url")),
             language=coerce_text(payload.get("language")),
             languages=languages,
+            language_bytes=language_bytes,
             contributor_count=contributor_count,
             contributors=contributors,
             stars=coerce_number(payload.get("stargazers_count")),
@@ -172,16 +185,16 @@ class GithubParserService:
             raise InvalidGithubUrlError("Only public github.com repository links are supported")
         return f"https://opengraph.githubassets.com/1/{owner}/{name}"
 
-    def fetch_languages(self, owner: str, name: str, headers: dict[str, str]) -> tuple[str, ...]:
+    def fetch_languages(self, owner: str, name: str, headers: dict[str, str]) -> dict[str, int]:
         try:
             response = self._http_client.get(f"{GITHUB_API_BASE}/repos/{owner}/{name}/languages", headers=headers)
             response.raise_for_status()
             payload = response.json()
         except (httpx.HTTPError, ValueError):
-            return ()
+            return {}
         if not isinstance(payload, dict):
-            return ()
-        return tuple(str(language) for language in payload if str(language).strip())
+            return {}
+        return {str(language): coerce_number(size) for language, size in payload.items() if str(language).strip()}
 
     def fetch_contributor_count(self, owner: str, name: str, headers: dict[str, str]) -> int | None:
         try:
@@ -279,7 +292,7 @@ def build_cortex_card_data(repository: GithubRepository) -> ShareCardData:
             ],
             contributor_count=repository.contributor_count,
             languages=[
-                ShareCardSidebarLanguage(name=language, share=max(1, len(repository.languages) - index))
+                ShareCardSidebarLanguage(name=language, share=repository.language_bytes.get(language, 0))
                 for index, language in enumerate(repository.languages[:4])
             ],
         ),

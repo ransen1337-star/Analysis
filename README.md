@@ -14,7 +14,7 @@
 </p>
 
 <p>
-  <img src="https://img.shields.io/badge/Python-3.11%2B-3776AB?logo=python&logoColor=white" alt="Python">
+  <img src="https://img.shields.io/badge/Python-3.12%2B-3776AB?logo=python&logoColor=white" alt="Python">
   <img src="https://img.shields.io/badge/FastAPI-API-009688?logo=fastapi&logoColor=white" alt="FastAPI">
   <img src="https://img.shields.io/badge/Pydantic-v2-E92063" alt="Pydantic">
   <img src="https://img.shields.io/badge/Output-JSON%20%2B%20SVG%2FPNG-2563EB" alt="Output">
@@ -27,7 +27,7 @@
 
 ## Overview
 
-Cortex is an API-only FastAPI project for public Bilibili and Douyin video analysis, GitHub repository metadata extraction, and share-card rendering.
+Cortex is an FastAPI project with a React/HeroUI v3 WebUI for public Bilibili and Douyin video analysis, GitHub repository metadata extraction, and share-card rendering.
 
 It provides:
 
@@ -37,8 +37,11 @@ It provides:
 - share cards in `svg` or `png`, with `performance`, `balanced`, and `quality` PNG presets
 - GitHub repository parsing with language, contributor, license, and repository metrics
 - GitHub cards in transparent `cortex` style or GitHub's official OpenGraph preview image
-- startup version check against the remote `PROJECT_VERSION`, with local/remote status output
+- a bilingual WebUI with a workbench, per-platform card presets, system fonts, settings and live API documentation
+- isolated official-release updates with restore points and startup rollback
 - a clean `main/` application layout with `start.py` as the only root entry
+
+See [DEVELOPMENT.md](DEVELOPMENT.md) for WebUI development, configurable access modes and official release updates.
 
 ## Shared Response Schema
 
@@ -235,7 +238,9 @@ Snapshot files:
 ```bash
 python -m venv .venv
 .\.venv\Scripts\activate
-pip install -r main/requirements.txt
+pip install -r main/requirements.lock
+npm ci --prefix webui
+npm run build --prefix webui
 python start.py
 ```
 
@@ -245,16 +250,16 @@ Default local URLs:
 http://127.0.0.1:8000
 http://127.0.0.1:8000/docs
 http://127.0.0.1:8000/openapi.json
-http://127.0.0.1:8000/console
+http://127.0.0.1:8000/console/
 ```
 
-## Local Console
+## WebUI
 
-`/console` is a built-in local control surface for link parsing, share-card previews, render metrics, GitHub rate-limit status, license information, version checks, and the English changelog. It is available only from the machine running Cortex.
+`/console/` provides a workbench, per-platform card editor, settings and live API documentation, in Chinese or English with light/dark themes. Local access is the default; LAN and public access require administrator setup. Card presets preserve separate content, typography, cover blur and fade settings for Bilibili, Douyin and GitHub.
 
 The console can store GitHub credentials, renderer options, and HTTP/HTTPS proxy settings in `.cortex/config.json`. This local file is ignored by Git and sensitive values are never returned to the browser. Settings take effect after a service restart.
 
-The update panel creates a local restore point before downloading the official `main` branch, installing dependencies, and restarting Cortex. A recent restore point can be selected from the console if an update needs to be reversed.
+The update panel installs compatible official Releases only, with release notes beside the update controls. Each version uses an isolated Python environment and compiled UI; failed startup restores the previous version without resetting the source checkout. See [DEVELOPMENT.md](DEVELOPMENT.md) for development, access policies and deployment.
 
 ## Example Endpoints
 
@@ -270,33 +275,35 @@ The update panel creates a local restore point before downloading the official `
 ## Project Structure
 
 ```text
-.
-|-- LICENSE
-|-- LICENSE.zh-CN.md
-|-- NOTICE
-|-- README.md
-|-- README.en.md
-|-- README.zh-CN.md
-|-- TRADEMARKS.md
-|-- main/
-|   |-- api/
-|   |-- assets/
-|   |   |-- badges/
-|   |   |-- branding/
-|   |   `-- docs/
-|   |-- core/
-|   |   |-- branding.py
-|   |   |-- runtime.py
-|   |   `-- version.py
-|   |-- services/
-|   |   |-- bilibili/
-|   |   |-- douyin/
-|   |   |-- github/
-|   |   `-- share_card/
-|   |-- requirements.txt
-|   `-- __init__.py
-`-- start.py
+.env.example                 Environment-variable reference
+.env                         Local-only overrides (ignored by Git)
+
+main/
+  config/                    Typed settings, environment loading, validation and storage
+  api/                       Public business routes and application composition
+  core/                      Runtime, cache, fonts, layouts and update supervision
+  services/
+    bilibili/                Bilibili parsing
+    douyin/                  Douyin parsing
+    github/                  GitHub parsing
+    share_card/              Card models, SVG renderer, remote assets and rasterizers
+  assets/                    Shared brand, font and API documentation assets
+  webui_bridge.py            Optional extension adapter
+
+webui/
+  backend/                   Console routes, access control and usage history
+  src/                       React pages, components, motion and styles
+  dist/                      Built UI
+
+scripts/                      Build, package and smoke-check tools
+deploy/                       Docker and platform deployment examples
+tests/                        Focused backend and packaging checks
+start.py                      Supervised launcher
 ```
+
+Definitions, defaults and environment-variable names are managed in `main/config/`.
+The ignored `.env` is loaded by the launcher; persistent configuration and secrets
+remain in `.cortex/`, outside the source tree.
 
 The startup version check reads the remote source configured by `CORTEX_VERSION_SOURCE_URL`; by default it checks the repository's `main/core/branding.py`.
 
@@ -327,3 +334,7 @@ Cortex is source-available under `PolyForm Noncommercial 1.0.0`.
 ---
 
 ❤️‍🩹感谢您使用 Cortex，Built with ❤️ by Ransen1337-star
+
+## Architecture and deployment
+
+WebUI is an optional extension containing its frontend and backend in `webui/`, connected through `main/webui_bridge.py`. Configuration definitions live in `main/config/`. Removing the extension and bridge leaves a standalone API without sign-in or key verification. See [deployment and performance](deploy/README.md).

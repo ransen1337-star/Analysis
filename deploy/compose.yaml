@@ -1,0 +1,24 @@
+services:
+  cortex:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile
+    env_file:
+      - path: ../.env
+        required: false
+    ports:
+      - "127.0.0.1:8000:8000"
+    volumes:
+      - cortex-state:/data
+    environment:
+      CORTEX_STATE_DIR: /data
+      CORTEX_HOST: 0.0.0.0
+      CORTEX_DEPLOYMENT_MODE: container
+      CORTEX_UPDATES_ENABLED: "0"
+    init: true
+    restart: unless-stopped
+    shm_size: 256mb
+    mem_limit: 2g
+    cpus: 2
+volumes:
+  cortex-state:

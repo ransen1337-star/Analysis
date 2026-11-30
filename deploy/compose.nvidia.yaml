@@ -1,0 +1,15 @@
+services:
+  cortex:
+    environment:
+      CORTEX_RENDER_DEVICE: auto
+      CORTEX_SHARE_CARD_RENDERER: chromium
+      CORTEX_CHROMIUM_SANDBOX: "0"
+      NVIDIA_VISIBLE_DEVICES: all
+      NVIDIA_DRIVER_CAPABILITIES: graphics,utility,display
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]

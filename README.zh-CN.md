@@ -20,7 +20,7 @@
 
 ## 简介
 
-Cortex 是一个只做 API 的 FastAPI 项目，专注于 Bilibili 与抖音公开视频解析、GitHub 仓库元数据提取与分享卡片生成。
+Cortex 是一个提供 API 与 WebUI 的 FastAPI 项目，专注于 Bilibili 与抖音公开视频解析、GitHub 仓库元数据提取与分享卡片生成。
 
 它提供：
 
@@ -30,7 +30,8 @@ Cortex 是一个只做 API 的 FastAPI 项目，专注于 Bilibili 与抖音公�
 - 支持 `svg` 或 `png` 的分享卡片，`png` 提供 `performance`、`balanced`、`quality` 三档
 - GitHub 默认使用透明背景的 `cortex` 卡片（与 Bilibili / 抖音共用同一渲染链路），`official` 直接返回 GitHub 官方 OpenGraph 预览图片
 - GitHub 仓库响应包含主语言与语言列表；Cortex 卡片会在标签区展示最多 3 种语言和许可证
-- 启动后异步校验本地版本与远端 `PROJECT_VERSION`，输出当前、可更新、本地领先或检查失败状态
+- HeroUI v3 中英双语 WebUI：测试台、分平台卡片编辑、设置与在线 API 文档
+- 正式版本更新、独立依赖环境、还原点及启动失败自动回退
 - 根目录只保留 `start.py` 的简洁 `main/` 结构
 
 ## 统一返回结构
@@ -237,7 +238,9 @@ PNG 默认使用 CairoSVG，需安装系统 Cairo 库。macOS 可执行 `brew in
 ```bash
 python -m venv .venv
 .\.venv\Scripts\activate
-pip install -r main/requirements.txt
+pip install -r main/requirements.lock
+npm ci --prefix webui
+npm run build --prefix webui
 python start.py
 ```
 
@@ -247,16 +250,16 @@ python start.py
 http://127.0.0.1:8000
 http://127.0.0.1:8000/docs
 http://127.0.0.1:8000/openapi.json
-http://127.0.0.1:8000/console
+http://127.0.0.1:8000/console/
 ```
 
-## 本机控制台
+## WebUI
 
-`/console` 是 Cortex 内置的本机控制台，提供链接解析、分享卡片预览、渲染指标、GitHub 配额、许可证、版本检查和英文更新日志。控制台仅允许在运行 Cortex 的本机访问。
+`/console/` 提供测试台、编辑台、设置和在线 API 文档。支持中英双语、明暗主题，以及可配置的本机、局域网和公网访问。默认仅本机免登录；远程模式需先创建管理员密码。编辑台按 Bilibili、抖音、GitHub 分别管理服务端布局方案：默认方案只读，复制后可拖动元素或输入坐标，并调整封面模糊和渐隐；保存并应用后，该平台所有出图请求立即使用所选方案，内容仍由每次请求提供。
 
 控制台可将 GitHub 凭据、渲染设置和 HTTP/HTTPS 代理保存到 `.cortex/config.json`。该文件被 Git 忽略，敏感值不会返回到浏览器；保存后重启服务即可生效。
 
-更新面板会在下载官方 `main` 分支、安装依赖并重启 Cortex 前创建本地还原点。更新出现问题时，可以从控制台选择最近还原点恢复。
+更新仅安装带有兼容版本包的正式 Release，更新日志与版本操作并排展示。代码、前端与独立 Python 环境验证后一起切换；启动失败自动回退，源码工作区不会被重置。完整开发与部署说明见 [DEVELOPMENT.md](DEVELOPMENT.md)。
 
 ## 示例接口
 
@@ -272,35 +275,26 @@ http://127.0.0.1:8000/console
 ## 项目结构
 
 ```text
-.
-|-- LICENSE
-|-- LICENSE.zh-CN.md
-|-- NOTICE
-|-- README.md
-|-- README.en.md
-|-- README.zh-CN.md
-|-- TRADEMARKS.md
-|-- main/
-|   |-- api/
-|   |-- assets/
-|   |   |-- badges/
-|   |   |-- branding/
-|   |   `-- docs/
-|   |-- core/
-|   |   |-- branding.py
-|   |   |-- runtime.py
-|   |   `-- version.py
-|   |-- services/
-|   |   |-- bilibili/
-|   |   |-- douyin/
-|   |   |-- github/
-|   |   `-- share_card/
-|   |-- requirements.txt
-|   `-- __init__.py
-`-- start.py
+.env.example                 环境变量参考
+.env                         本机私有覆盖配置（Git 忽略）
+main/config/                 类型化默认值、.env 加载、校验与存储
+main/api/                    公开 API 与应用组合
+main/core/                   运行时、缓存、字体、布局和更新监督
+main/services/               平台解析、卡片模型、渲染和资源获取
+main/assets/                 共享品牌、字体与 API 文档资源
+main/webui_bridge.py         可选 WebUI 扩展接入器
+webui/backend/               控制台路由、访问控制和使用记录
+webui/src/                   React 页面、组件、动画和样式
+scripts/                     构建、打包和冒烟检查工具
+deploy/                      Docker 与各平台部署示例
+tests/                       精简的后端和打包验证
+start.py                     受监督的启动入口
 ```
 
-启动版本检查默认读取仓库 `main` 分支的 `main/core/branding.py`；可通过 `CORTEX_VERSION_SOURCE_URL` 指定自定义版本源。
+配置定义和环境变量名称统一放在 `main/config/`。启动器会加载可选的 `.env`；
+Shell 环境变量优先于文件。持久化配置、凭据和运行状态仍保存在 `.cortex/`。
+
+WebUI 的更新检查使用官方正式 Release；开发分支不会成为安装来源。
 
 ## 说明
 
@@ -329,3 +323,7 @@ Cortex 采用 `PolyForm Noncommercial 1.0.0` 源码开放协议。
 ---
 
 ❤️‍🩹感谢您使用 Cortex，Built with ❤️ by Ransen1337-star
+
+## 架构与部署
+
+WebUI 现在是可选扩展，页面和专用后端位于 `webui/`，通过 `main/webui_bridge.py` 接入。环境配置统一定义在 `main/config/`。移除扩展与接入文件后，核心 API 无需登录或密钥。详见 [部署与性能说明](deploy/README.md)。

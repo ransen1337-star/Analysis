@@ -1,3 +1,4 @@
+from main.core.cache import cached
 import base64
 from dataclasses import dataclass
 from functools import lru_cache
@@ -34,7 +35,7 @@ from main.services.utils import normalize_remote_asset_url
 from yt_dlp import YoutubeDL
 from yt_dlp.utils import DownloadError
 
-HTTP_CLIENT = create_http_client(30)
+HTTP_CLIENT = create_http_client()
 EXTRACT_URL_PATTERN = re.compile(r"https?://[^\s<>'\"）)】]+")
 PAGE_STATE_PATTERN = re.compile(r"window\.__INITIAL_STATE__\s*=\s*(\{.*?\});", re.S)
 TRAILING_URL_PUNCTUATION = ".,;!?，。；！？、)]）】>"
@@ -192,6 +193,7 @@ def sanitize_bilibili_url(url: str) -> str:
     return sanitized_url
 
 
+@cached()
 def resolve_bilibili_detail_url(normalized_url: str) -> str:
     if extract_video_locator(normalized_url) is not None:
         return normalized_url
@@ -203,6 +205,7 @@ def resolve_bilibili_detail_url(normalized_url: str) -> str:
     return sanitize_bilibili_url(str(response.url))
 
 
+@cached()
 def fetch_share_card_detail_payload(normalized_url: str) -> tuple[str, dict[str, Any]] | None:
     locator = extract_video_locator(normalized_url)
     if locator is None:

@@ -4,7 +4,7 @@ from urllib.parse import urlsplit
 
 import httpx
 
-from main.core.local_config import get_setting
+from main.config import get_setting
 
 
 DEFAULT_REMOTE_IMAGE_ACCEPT = "image/avif,image/webp,image/apng,image/svg+xml,image/*,*/*;q=0.8"
@@ -29,9 +29,12 @@ BILIBILI_ASSET_HOST_SUFFIXES = (
 )
 
 
-def create_http_client(timeout: int) -> httpx.Client:
+HTTP_CLIENTS: list[httpx.Client] = []
+
+
+def create_http_client(timeout: int | None = None) -> httpx.Client:
     proxy = get_setting("https_proxy") or get_setting("http_proxy")
-    client_options: dict[str, Any] = {"follow_redirects": True, "timeout": timeout}
+    client_options: dict[str, Any] = {"follow_redirects": True, "timeout": timeout if timeout is not None else get_setting("request_timeout")}
     if proxy:
         proxy_transport = httpx.HTTPTransport(proxy=str(proxy), http2=True)
         no_proxy_transport = httpx.HTTPTransport(http2=True)
@@ -42,14 +45,16 @@ def create_http_client(timeout: int) -> httpx.Client:
                 mounts[f"all://{host}"] = no_proxy_transport
         client_options.update({"mounts": mounts, "trust_env": False})
     try:
-        return httpx.Client(http2=True, **client_options)
+        client = httpx.Client(http2=True, **client_options)
+        HTTP_CLIENTS.append(client)
+        return client
     except ImportError:
-        try:
-            return httpx.Client(**client_options)
-        except httpx.InvalidURL:
-            return httpx.Client(**client_options, trust_env=False)
+        client = httpx.Client(**client_options)
     except httpx.InvalidURL:
-        return httpx.Client(http2=True, **client_options, trust_env=False)
+        client_options['trust_env'] = False
+        client = httpx.Client(http2=True, **client_options)
+    HTTP_CLIENTS.append(client)
+    return client
 
 
 def coerce_string(value: Any) -> str | None:
@@ -154,3 +159,56 @@ def format_duration_clock(duration_seconds: int | None) -> str | None:
     if hours:
         return f"{hours:02d}:{minutes:02d}:{seconds:02d}"
     return f"{minutes:02d}:{seconds:02d}"
+
+
+ASSET_DOMAINS = ('hdslb.com', 'bilibili.com', 'douyinpic.com', 'douyinvod.com', 'byteimg.com',
+                 'githubusercontent.com', 'githubassets.com')
+MAX_ASSET_BYTES = 8 * 1024 * 1024
+
+
+def fetch_safe_image(url: str, *, client=None) -> tuple[bytes, str]:
+    import ipaddress
+    import socket
+    from urllib.parse import urljoin
+    owned = client is None
+    client = client or create_http_client(15)
+    try:
+        for _ in range(5):
+            parts = urlsplit(url)
+            host = parts.hostname or ''
+            if parts.scheme != 'https' or parts.username or parts.password or parts.port not in (None, 443) or not host_matches_suffixes(host.lower(), ASSET_DOMAINS):
+                raise ValueError('Image host is not allowed')
+            addresses = socket.getaddrinfo(host, 443, type=socket.SOCK_STREAM)
+            # Approved HTTPS CDN names can use the local VPN's synthetic DNS range.
+            synthetic = ipaddress.ip_network('198.18.0.0/16')
+            if not addresses or any(not ipaddress.ip_address(item[4][0]).is_global and ipaddress.ip_address(item[4][0]) not in synthetic for item in addresses):
+                raise ValueError('Image destination is not public')
+            with client.stream('GET', url, headers=build_remote_asset_request_headers(url), follow_redirects=False) as response:
+                if response.status_code in {301,302,303,307,308}:
+                    url = urljoin(url, response.headers.get('location',''))
+                    continue
+                response.raise_for_status()
+                media_type = response.headers.get('content-type','').split(';')[0].lower()
+                if media_type not in {'image/png','image/jpeg','image/webp','image/gif','image/avif','image/x-icon','image/vnd.microsoft.icon'}:
+                    raise ValueError('Only raster images are accepted')
+                content = bytearray()
+                for chunk in response.iter_bytes():
+                    content.extend(chunk)
+                    if len(content) > MAX_ASSET_BYTES:
+                        raise ValueError('Image exceeds 8 MiB')
+                from io import BytesIO
+                from PIL import Image
+                with Image.open(BytesIO(content)) as image:
+                    if image.width * image.height > 24_000_000:
+                        raise ValueError('Image dimensions are too large')
+                    image.verify()
+                if media_type in {'image/x-icon','image/vnd.microsoft.icon'}:
+                    output = BytesIO()
+                    with Image.open(BytesIO(content)) as image:
+                        image.convert('RGBA').save(output,format='PNG')
+                    return output.getvalue(), 'image/png'
+                return bytes(content), media_type
+        raise ValueError('Too many image redirects')
+    finally:
+        if owned:
+            client.close()

@@ -1,37 +1,31 @@
-from main.services.bilibili import BilibiliExtractionError
-from main.services.bilibili import BilibiliParserService
-from main.services.bilibili import InvalidBilibiliUrlError
-from main.services.douyin import DouyinExtractionError
-from main.services.douyin import DouyinParserService
-from main.services.douyin import InvalidDouyinUrlError
-from main.services.models import SourceFile
-from main.services.models import VideoAuthor
-from main.services.models import VideoAuthorVerification
-from main.services.models import VideoAnalysisResponse
-from main.services.models import VideoMetrics
-from main.services.models import VideoSourceFile
-from main.services.models import GithubRepositoryResponse
-from main.services.models import GithubRateLimitResponse
-from main.services.github import GithubExtractionError
-from main.services.github import GithubParserService
-from main.services.github import InvalidGithubUrlError
+"""Domain service exports, loaded only when a caller requests them."""
+from importlib import import_module
 
-__all__ = [
-    "BilibiliExtractionError",
-    "BilibiliParserService",
-    "DouyinExtractionError",
-    "DouyinParserService",
-    "InvalidDouyinUrlError",
-    "InvalidBilibiliUrlError",
-    "SourceFile",
-    "VideoAuthor",
-    "VideoAuthorVerification",
-    "VideoAnalysisResponse",
-    "VideoMetrics",
-    "VideoSourceFile",
-    "GithubRepositoryResponse",
-    "GithubRateLimitResponse",
-    "GithubExtractionError",
-    "GithubParserService",
-    "InvalidGithubUrlError",
-]
+_EXPORTS = {
+    "BilibiliExtractionError": "main.services.bilibili",
+    "BilibiliParserService": "main.services.bilibili",
+    "InvalidBilibiliUrlError": "main.services.bilibili",
+    "DouyinExtractionError": "main.services.douyin",
+    "DouyinParserService": "main.services.douyin",
+    "InvalidDouyinUrlError": "main.services.douyin",
+    "GithubExtractionError": "main.services.github",
+    "GithubParserService": "main.services.github",
+    "InvalidGithubUrlError": "main.services.github",
+    "SourceFile": "main.services.models",
+    "VideoAuthor": "main.services.models",
+    "VideoAuthorVerification": "main.services.models",
+    "VideoAnalysisResponse": "main.services.models",
+    "VideoMetrics": "main.services.models",
+    "VideoSourceFile": "main.services.models",
+    "GithubRepositoryResponse": "main.services.models",
+    "GithubRateLimitResponse": "main.services.models",
+}
+
+__all__ = list(_EXPORTS)
+
+
+def __getattr__(name: str):
+    module_name = _EXPORTS.get(name)
+    if module_name is None:
+        raise AttributeError(f"module 'main.services' has no attribute {name!r}")
+    return getattr(import_module(module_name), name)

@@ -1,0 +1,12 @@
+.git
+.venv
+.cortex
+.idea
+__pycache__
+**/__pycache__
+**/*.pyc
+**/node_modules
+**/dist
+dist
+.env
+.env.*

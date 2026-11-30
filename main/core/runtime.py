@@ -1,4 +1,4 @@
-import os
+from main.config import get_setting
 from dataclasses import dataclass
 
 
@@ -15,11 +15,11 @@ class RuntimeUrls:
 
 
 def resolve_host() -> str:
-    return os.getenv("CORTEX_HOST") or os.getenv("VIDEO_ANALYSIS_HOST", DEFAULT_HOST)
+    return str(get_setting("host") or (DEFAULT_HOST if get_setting("access_mode") == "local" else "0.0.0.0"))
 
 
 def resolve_port() -> int:
-    return int(os.getenv("CORTEX_PORT") or os.getenv("VIDEO_ANALYSIS_PORT", str(DEFAULT_PORT)))
+    return int(get_setting("port", DEFAULT_PORT))
 
 
 def resolve_display_host(host: str) -> str:

@@ -1,0 +1,36 @@
+name: Official release
+on:
+  release:
+    types: [published]
+permissions:
+  contents: write
+jobs:
+  bundle:
+    if: ${{ !github.event.release.prerelease && !github.event.release.draft }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.release.tag_name }}
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: webui/package-lock.json
+      - run: sudo apt-get update && sudo apt-get install -y libcairo2 fontconfig fonts-noto-cjk
+      - run: python -m pip install -r main/requirements.lock
+      - run: npm ci --prefix webui && npm run build --prefix webui
+      - name: Verify release tag
+        env:
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+        run: python -c "import os; from main.core.branding import PROJECT_VERSION; assert os.environ['RELEASE_TAG'].removeprefix('v') == PROJECT_VERSION"
+      - run: python -m unittest discover -s tests -v
+      - run: python scripts/build_release.py
+      - name: Attach installation bundle
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+        run: gh release upload "$RELEASE_TAG" dist/cortex-release.zip dist/cortex-release.zip.sha256

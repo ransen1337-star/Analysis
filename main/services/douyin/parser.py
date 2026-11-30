@@ -1,3 +1,4 @@
+from main.core.cache import cached
 import json
 import re
 from dataclasses import dataclass
@@ -30,7 +31,7 @@ from main.services.utils import format_duration_clock
 from main.services.utils import normalize_remote_asset_url
 
 
-HTTP_CLIENT = create_http_client(30)
+HTTP_CLIENT = create_http_client()
 MOBILE_USER_AGENT = (
     "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) "
     "AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1"
@@ -165,6 +166,7 @@ def extract_douyin_video_id(url: str) -> str | None:
     return None
 
 
+@cached()
 def resolve_douyin_video_id(url: str) -> str | None:
     try:
         response = HTTP_CLIENT.head(url, headers=MOBILE_HEADERS)
@@ -184,6 +186,7 @@ def resolve_douyin_video_id(url: str) -> str | None:
     return None
 
 
+@cached()
 def fetch_douyin_page_data(normalized_url: str) -> DouyinPageData:
     try:
         response = HTTP_CLIENT.get(normalized_url, headers=MOBILE_HEADERS)

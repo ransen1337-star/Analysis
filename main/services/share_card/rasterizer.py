@@ -12,6 +12,8 @@ from threading import BoundedSemaphore
 from threading import Lock
 from time import perf_counter
 from typing import Literal
+from main.config import get_setting
+from main.config.environment import DYLD_LIBRARY_PATH
 
 if sys.platform == "darwin":
     cairo_library_paths = [
@@ -20,20 +22,20 @@ if sys.platform == "darwin":
         if Path(path).exists()
     ]
     if cairo_library_paths:
-        existing_cairo_paths = os.getenv("DYLD_LIBRARY_PATH", "")
-        os.environ["DYLD_LIBRARY_PATH"] = ":".join((*cairo_library_paths, existing_cairo_paths))
+        existing_cairo_paths = os.getenv(DYLD_LIBRARY_PATH, "")
+        os.environ[DYLD_LIBRARY_PATH] = ":".join((*cairo_library_paths, existing_cairo_paths))
 
-import cairosvg
+try:
+    import cairosvg
+except (ImportError, OSError):
+    cairosvg = None
 from PIL import Image
 
 
 SHARE_CARD_IMAGE_WIDTH = 1200
 SHARE_CARD_IMAGE_HEIGHT = 630
-DEFAULT_SHARE_CARD_OUTPUT_MODE = "png"
-DEFAULT_SHARE_CARD_PNG_PRESET = "balanced"
 DEFAULT_SHARE_CARD_JPEG_QUALITY = 82
 PNG_RESAMPLE_FILTER = Image.Resampling.LANCZOS if hasattr(Image, "Resampling") else Image.LANCZOS
-DEFAULT_SHARE_CARD_MAX_CONCURRENCY = max(4, min(16, (os.cpu_count() or 1) * 2))
 
 
 @dataclass(frozen=True)
@@ -102,8 +104,9 @@ class ShareCardRenderMetrics:
         with self._lock:
             return {
                 "renderer_mode": resolve_share_card_renderer(),
-                "gpu_requested": is_share_card_gpu_enabled(),
-                "concurrency_limit": resolve_share_card_max_concurrency(),
+                "gpu_requested": requested_device(),
+                "last_execution": dict(LAST_EXECUTION),
+                "concurrency_limit": RENDER_CONCURRENCY,
                 "active_renders": self._active,
                 "peak_concurrent_renders": self._peak_active,
                 "completed_renders": self._completed,
@@ -125,40 +128,61 @@ def summarize_durations(durations: list[float]) -> dict[str, float | int | None]
     }
 
 
+def requested_device():
+    return get_setting('device')
+
+
 def is_share_card_gpu_enabled() -> bool:
-    return (os.getenv("CORTEX_SHARE_CARD_GPU") or "").strip().lower() in {"1", "true", "yes", "on"}
+    from main.services.share_card.hardware import gpu_status
+    device = requested_device()
+    if device == 'cpu':
+        return False
+    available = gpu_status()['available']
+    if device == 'gpu' and not available:
+        raise ShareCardRenderError('Hardware rasterization is unavailable; select CPU or Auto')
+    return available
 
 
-def resolve_share_card_renderer() -> Literal["cairosvg", "chromium"]:
-    configured = (os.getenv("CORTEX_SHARE_CARD_RENDERER") or "auto").strip().lower()
-    if configured == "cairosvg":
-        return "cairosvg"
-    if configured == "chromium" or is_share_card_gpu_enabled():
-        return "chromium"
-    return "cairosvg"
+def resolve_resvg_path():
+    configured = str(get_setting('resvg_path') or '')
+    if configured:
+        return str(Path(configured).resolve()) if Path(configured).is_file() else shutil.which(configured)
+    return shutil.which('resvg')
+
+
+def resolve_share_card_renderer():
+    configured = str(get_setting('renderer')).strip().lower()
+    if configured != 'auto':
+        if requested_device() == 'gpu' and configured != 'chromium':
+            raise ShareCardRenderError('GPU execution requires Chromium')
+        return configured
+    if requested_device() == 'gpu':
+        return 'chromium'
+    if resolve_resvg_path():
+        return 'resvg'
+    return 'cairosvg' if cairosvg is not None else 'chromium'
 
 
 def resolve_share_card_max_concurrency() -> int:
-    configured = (os.getenv("CORTEX_SHARE_CARD_MAX_CONCURRENCY") or "").strip()
-    try:
-        return max(1, min(int(configured), 32)) if configured else DEFAULT_SHARE_CARD_MAX_CONCURRENCY
-    except ValueError:
-        return DEFAULT_SHARE_CARD_MAX_CONCURRENCY
+    from main.services.share_card.hardware import recommended_concurrency
+    return recommended_concurrency()
 
 
+LAST_EXECUTION = {'renderer':None, 'device':None, 'fallback_reason':''}
 RENDER_METRICS = ShareCardRenderMetrics()
-RENDER_SEMAPHORE = BoundedSemaphore(resolve_share_card_max_concurrency())
+RENDER_CONCURRENCY = resolve_share_card_max_concurrency()
+RENDER_SEMAPHORE = BoundedSemaphore(RENDER_CONCURRENCY)
 
 
 def normalize_share_card_output_mode(mode: str | None) -> Literal["svg", "png"]:
-    normalized = (mode or DEFAULT_SHARE_CARD_OUTPUT_MODE).strip().lower()
+    normalized = (mode or get_setting("default_mode")).strip().lower()
     if normalized in {"svg", "png"}:
         return normalized
     raise ShareCardRenderError("Only svg and png share-card modes are supported")
 
 
 def normalize_share_card_png_preset(png_preset: str | None) -> Literal["performance", "balanced", "quality"]:
-    normalized = (png_preset or DEFAULT_SHARE_CARD_PNG_PRESET).strip().lower()
+    normalized = (png_preset or get_setting("default_preset")).strip().lower()
     if normalized in SHARE_CARD_PNG_PRESETS:
         return normalized  # type: ignore[return-value]
     raise ShareCardRenderError("Only performance, balanced, and quality PNG presets are supported")
@@ -188,6 +212,8 @@ def render_share_card_image(
     legacy_format: str | None = None,
     jpeg_quality: int = DEFAULT_SHARE_CARD_JPEG_QUALITY,
 ) -> tuple[bytes, str]:
+    from main.core.card_fonts import outline_card_text
+    svg = outline_card_text(svg)
     normalized_mode = normalize_share_card_output_mode(mode) if mode is not None else None
     normalized_legacy_format = (
         normalize_share_card_legacy_format(legacy_format) if normalized_mode is None else None
@@ -200,7 +226,7 @@ def render_share_card_image(
         png_bytes = render_share_card_png_bytes(svg, png_preset=png_preset)
         return convert_png_to_jpeg_bytes(png_bytes, jpeg_quality=jpeg_quality), "image/jpeg"
 
-    effective_mode = normalized_mode or normalized_legacy_format or DEFAULT_SHARE_CARD_OUTPUT_MODE
+    effective_mode = normalized_mode or normalized_legacy_format or get_setting("default_mode")
     if effective_mode == "svg":
         return render_share_card_svg_bytes(svg), "image/svg+xml"
     return render_share_card_png_bytes(svg, png_preset=png_preset), "image/png"
@@ -212,7 +238,9 @@ def render_share_card_svg_bytes(svg: str) -> bytes:
 
 def render_share_card_png_bytes(svg: str, *, png_preset: str | None = None) -> bytes:
     requested_at = perf_counter()
-    with RENDER_SEMAPHORE:
+    if not RENDER_SEMAPHORE.acquire(timeout=get_setting("render_queue_timeout")):
+        raise ShareCardRenderError("Renderer is busy; retry shortly")
+    try:
         queue_duration_ms = (perf_counter() - requested_at) * 1000
         RENDER_METRICS.begin()
         render_started_at = perf_counter()
@@ -230,21 +258,72 @@ def render_share_card_png_bytes(svg: str, *, png_preset: str | None = None) -> b
                 succeeded=succeeded,
             )
 
+    finally:
+        RENDER_SEMAPHORE.release()
+
 
 def render_svg_to_png_bytes(svg: str, preset: ShareCardPngPreset) -> bytes:
     renderer = resolve_share_card_renderer()
-    if renderer == "cairosvg":
+    import re
+    match = re.search(r'data-layout-blur="([0-9.]+)"', svg)
+    automatic = (get_setting('renderer')) == 'auto'
+    if match and float(match.group(1)) > 0 and renderer == 'cairosvg':
+        if not automatic:
+            raise ShareCardRenderError('This blur effect requires resvg or Chromium')
+        renderer = 'chromium'
+    candidates = [renderer]
+    if automatic and requested_device() != 'gpu':
+        if renderer == 'resvg':
+            candidates.extend(['cairosvg', 'chromium'])
+        elif renderer == 'cairosvg':
+            candidates.append('chromium')
+    errors = []
+    for candidate in candidates:
         try:
-            return render_svg_with_cairosvg(svg, preset)
-        except Exception as error:
-            raise ShareCardRenderError("Unable to render share card image with CairoSVG") from error
-    browser_path = resolve_share_card_browser_path()
-    return render_svg_with_chromium(svg, browser_path, preset)
+            device = 'cpu'
+            if candidate == 'cairosvg':
+                content = render_svg_with_cairosvg(svg, preset)
+            elif candidate == 'resvg':
+                content = render_svg_with_resvg(svg, preset)
+            else:
+                accelerated = is_share_card_gpu_enabled()
+                device = 'gpu' if accelerated else 'cpu'
+                content = render_svg_with_chromium(svg, resolve_share_card_browser_path(), preset, accelerated=accelerated)
+                if requested_device() == 'auto' and not accelerated:
+                    from main.services.share_card.hardware import gpu_status
+                    errors.append(gpu_status()['reason'])
+            try:
+                with Image.open(BytesIO(content)) as rendered:
+                    rendered.verify()
+            except Exception as error:
+                raise ShareCardRenderError(f'{candidate} produced an invalid PNG') from error
+            LAST_EXECUTION.update(renderer=candidate, device=device, fallback_reason='; '.join(errors))
+            return content
+        except ShareCardRenderError as error:
+            errors.append(str(error))
+    raise ShareCardRenderError('; '.join(errors))
+
+
+def render_svg_with_resvg(svg: str, preset: ShareCardPngPreset) -> bytes:
+    executable = resolve_resvg_path()
+    if not executable:
+        raise ShareCardRenderError('resvg was not found; install it or select another renderer')
+    with TemporaryDirectory(prefix='cortex-resvg-') as directory:
+        source, output = Path(directory)/'card.svg', Path(directory)/'card.png'
+        source.write_text(svg, encoding='utf-8')
+        try:
+            subprocess.run([executable, '--width', str(round(SHARE_CARD_IMAGE_WIDTH*preset.render_scale_factor)), str(source), str(output)],
+                           check=True, timeout=get_setting('render_timeout'), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            return output.read_bytes()
+        except (OSError, subprocess.SubprocessError) as error:
+            raise ShareCardRenderError('Unable to render share card with resvg') from error
 
 
 def render_svg_with_cairosvg(svg: str, preset: ShareCardPngPreset) -> bytes:
     output_width = round(SHARE_CARD_IMAGE_WIDTH * preset.render_scale_factor)
     output_height = round(SHARE_CARD_IMAGE_HEIGHT * preset.render_scale_factor)
+    if cairosvg is None:
+        raise ShareCardRenderError("Cairo is unavailable; choose Chromium or install Cairo")
     return cairosvg.svg2png(
         bytestring=svg.encode("utf-8"),
         output_width=output_width,
@@ -252,7 +331,7 @@ def render_svg_with_cairosvg(svg: str, preset: ShareCardPngPreset) -> bytes:
     )
 
 
-def render_svg_with_chromium(svg: str, browser_path: str, preset: ShareCardPngPreset) -> bytes:
+def render_svg_with_chromium(svg: str, browser_path: str, preset: ShareCardPngPreset, *, accelerated: bool = False) -> bytes:
     with TemporaryDirectory(prefix="cortex-share-card-") as temp_dir:
         temp_path = Path(temp_dir)
         svg_path = temp_path / "card.svg"
@@ -261,6 +340,9 @@ def render_svg_with_chromium(svg: str, browser_path: str, preset: ShareCardPngPr
         command = [
             browser_path,
             "--headless",
+            "--no-first-run",
+            "--disable-background-networking",
+            f"--user-data-dir={temp_path / 'profile'}",
             "--hide-scrollbars",
             "--default-background-color=00000000",
             f"--virtual-time-budget={preset.virtual_time_budget_ms}",
@@ -269,8 +351,10 @@ def render_svg_with_chromium(svg: str, browser_path: str, preset: ShareCardPngPr
             f"--screenshot={png_path}",
             svg_path.as_uri(),
         ]
-        if is_share_card_gpu_enabled():
-            command.extend(["--enable-gpu-rasterization", "--ignore-gpu-blocklist"])
+        if not get_setting('browser_sandbox'):
+            command.append('--no-sandbox')
+        if accelerated:
+            command.append("--enable-gpu-rasterization")
         else:
             command.append("--disable-gpu")
         try:
@@ -279,7 +363,7 @@ def render_svg_with_chromium(svg: str, browser_path: str, preset: ShareCardPngPr
                 check=True,
                 stdout=subprocess.DEVNULL,
                 stderr=subprocess.DEVNULL,
-                timeout=30,
+                timeout=get_setting("render_timeout"),
             )
         except (OSError, subprocess.SubprocessError) as error:
             raise ShareCardRenderError("Unable to render share card image") from error
@@ -317,7 +401,7 @@ def convert_png_to_jpeg_bytes(png_bytes: bytes, *, jpeg_quality: int) -> bytes:
 
 
 def resolve_share_card_browser_path() -> str:
-    configured_path = (os.getenv("CORTEX_SHARE_CARD_BROWSER") or "").strip()
+    configured_path = str(get_setting("browser_path", "")).strip()
     if configured_path:
         if Path(configured_path).exists():
             return configured_path

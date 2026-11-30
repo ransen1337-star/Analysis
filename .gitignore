@@ -6,6 +6,7 @@ __pycache__/
 .Python
 .env
 .env.*
+!.env.example
 .cortex/
 .pytest_cache/
 .mypy_cache/
@@ -29,3 +30,6 @@ main/assets/docs/_tmp-*
 .DS_Store
 Thumbs.db
 Desktop.ini
+
+node_modules/
+*.tsbuildinfo

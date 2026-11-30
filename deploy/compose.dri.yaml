@@ -1,0 +1,11 @@
+services:
+  cortex:
+    environment:
+      CORTEX_RENDER_DEVICE: auto
+      CORTEX_SHARE_CARD_RENDERER: chromium
+      CORTEX_CHROMIUM_SANDBOX: "0"
+    devices:
+      - /dev/dri:/dev/dri
+    group_add:
+      - "${RENDER_GID:?Set RENDER_GID to the host render device group}"
+      - "${VIDEO_GID:?Set VIDEO_GID to the host video device group}"

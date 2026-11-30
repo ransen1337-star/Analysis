@@ -30,7 +30,8 @@ It provides:
 - share cards in `svg` or `png`, with `performance`, `balanced`, and `quality` PNG presets
 - GitHub repository parsing with language, contributor, license, and repository metrics
 - GitHub cards in transparent `cortex` style or GitHub's official OpenGraph preview image
-- a non-blocking startup check comparing the local version with the remote `PROJECT_VERSION`
+- a bilingual HeroUI v3 WebUI with a workbench, card editor, settings and live API documentation
+- isolated official-release updates with restore points and startup rollback
 - a clean `main/` application layout with `start.py` as the only root entry
 
 ## Shared Response Schema
@@ -228,7 +229,9 @@ Snapshot files:
 ```bash
 python -m venv .venv
 .\.venv\Scripts\activate
-pip install -r main/requirements.txt
+pip install -r main/requirements.lock
+npm ci --prefix webui
+npm run build --prefix webui
 python start.py
 ```
 
@@ -238,16 +241,16 @@ Default local URLs:
 http://127.0.0.1:8000
 http://127.0.0.1:8000/docs
 http://127.0.0.1:8000/openapi.json
-http://127.0.0.1:8000/console
+http://127.0.0.1:8000/console/
 ```
 
-## Local Console
+## WebUI
 
-`/console` is a built-in local control surface for link parsing, share-card previews, render metrics, GitHub rate-limit status, license information, version checks, and the English changelog. It is available only from the machine running Cortex.
+`/console/` provides a workbench, per-platform card editor, settings and live API documentation, in Chinese or English with light/dark themes. Local access is the default; LAN and public access require administrator setup. Card presets preserve separate content, typography, cover blur and fade settings for Bilibili, Douyin and GitHub.
 
 The console can store GitHub credentials, renderer options, and HTTP/HTTPS proxy settings in `.cortex/config.json`. This local file is ignored by Git and sensitive values are never returned to the browser. Settings take effect after a service restart.
 
-The update panel creates a local restore point before downloading the official `main` branch, installing dependencies, and restarting Cortex. A recent restore point can be selected from the console if an update needs to be reversed.
+The update panel installs compatible official Releases only, with release notes beside the update controls. Each version uses an isolated Python environment and compiled UI; failed startup restores the previous version without resetting the source checkout. See [DEVELOPMENT.md](DEVELOPMENT.md) for development, access policies and deployment.
 
 ## Example Endpoints
 
@@ -263,35 +266,27 @@ The update panel creates a local restore point before downloading the official `
 ## Project Structure
 
 ```text
-.
-|-- LICENSE
-|-- LICENSE.zh-CN.md
-|-- NOTICE
-|-- README.md
-|-- README.en.md
-|-- README.zh-CN.md
-|-- TRADEMARKS.md
-|-- main/
-|   |-- api/
-|   |-- assets/
-|   |   |-- badges/
-|   |   |-- branding/
-|   |   `-- docs/
-|   |-- core/
-|   |   |-- branding.py
-|   |   |-- runtime.py
-|   |   `-- version.py
-|   |-- services/
-|   |   |-- bilibili/
-|   |   |-- douyin/
-|   |   |-- github/
-|   |   `-- share_card/
-|   |-- requirements.txt
-|   `-- __init__.py
-`-- start.py
+.env.example                 Environment-variable reference
+.env                         Local-only overrides (ignored by Git)
+main/config/                 Typed defaults, .env loading, validation and storage
+main/api/                    Public API and application composition
+main/core/                   Runtime, caches, fonts, layouts and update supervision
+main/services/               Platform parsers and card models/renderers/assets
+main/assets/                 Shared branding, fonts and API documentation
+main/webui_bridge.py         Optional WebUI extension adapter
+webui/backend/               Console routes, access control and usage history
+webui/src/                   React pages, components, motion and styles
+scripts/                     Build, package and smoke-check tools
+deploy/                      Docker and platform deployment examples
+tests/                       Focused backend and packaging checks
+start.py                     Supervised launcher
 ```
 
-The startup version check reads the remote source configured by `CORTEX_VERSION_SOURCE_URL`; by default it checks `main/core/branding.py` on the repository's `main` branch.
+Definitions and environment names are centralized under `main/config/`. The launcher
+loads an optional `.env`; shell variables override it. Persistent configuration,
+credentials and state remain under `.cortex/`.
+
+The WebUI update check uses official published Releases; it does not install the development branch.
 
 ## Notes
 
@@ -320,3 +315,7 @@ Cortex is source-available under `PolyForm Noncommercial 1.0.0`.
 ---
 
 ❤️‍🩹感谢您使用 Cortex，Built with ❤️ by Ransen1337-star
+
+## Architecture and deployment
+
+WebUI is an optional extension containing its frontend and backend in `webui/`, connected through `main/webui_bridge.py`. Configuration definitions live in `main/config/`. Removing the extension and bridge leaves a standalone API without sign-in or key verification. See [deployment and performance](deploy/README.md).

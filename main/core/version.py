@@ -10,11 +10,10 @@ from typing import Literal
 import httpx
 
 from main.core.branding import PROJECT_VERSION
+from main.config import get_setting
+from main.config.environment import NO_COLOR
 
 
-DEFAULT_VERSION_SOURCE_URL = (
-    "https://raw.githubusercontent.com/ransen1337-star/Cortex/main/main/core/branding.py"
-)
 VERSION_PATTERN = re.compile(r'PROJECT_VERSION\s*=\s*["\']([^"\']+)["\']')
 VersionStatus = Literal["current", "update_available", "local_ahead", "unknown"]
 
@@ -29,7 +28,7 @@ class VersionCheckResult:
 
 
 def check_for_update(*, client: httpx.Client | None = None) -> VersionCheckResult:
-    source_url = os.getenv("CORTEX_VERSION_SOURCE_URL", DEFAULT_VERSION_SOURCE_URL)
+    source_url = get_setting("version_source_url")
     cache_separator = "&" if "?" in source_url else "?"
     request_url = f"{source_url}{cache_separator}cortex_version_check={int(time.time())}"
     if client is not None:
@@ -100,7 +99,7 @@ def version_parts(version: str) -> tuple[int, ...]:
 
 
 def log_version_check(result: VersionCheckResult) -> None:
-    use_color = sys.stdout.isatty() and not os.getenv("NO_COLOR")
+    use_color = sys.stdout.isatty() and not os.getenv(NO_COLOR)
     reset = "\033[0m" if use_color else ""
     bold = "\033[1m" if use_color else ""
     green = "\033[1;42;30m" if use_color else ""

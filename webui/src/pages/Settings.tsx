@@ -1,0 +1,1020 @@
+import { SelectionIndicator } from "../components/SelectionIndicator";
+import { usePageMotion } from "../app/motion";
+import { Modal } from "@heroui/react";
+import { beginRestart } from "../app/loading";
+import { useEffect, useRef, useState } from "react";
+import { useBlocker } from "react-router-dom";
+import Markdown from "react-markdown";
+import {
+  Download,
+  History,
+  LoaderCircle,
+  RefreshCw,
+  Settings2,
+} from "lucide-react";
+import { useApp } from "../app/context";
+import { api } from "../lib/api";
+import { Button, Field, Choice, Toggle, ErrorBox, ConfirmDialog } from "../components/ui";
+const groups = [
+  ["render", "渲染与输出", "Rendering & output"],
+  ["performance", "性能", "Performance"],
+  ["editor", "编辑辅助", "Editor"],
+  ["appearance", "外观", "Appearance"],
+  ["network", "网络", "Network"],
+  ["access", "访问控制", "Access"],
+  ["updates", "更新", "Updates"],
+];
+const categoryGroups: Record<string, string[]> = {
+  render: ["render", "output"],
+  network: ["service", "network", "connection", "cache"],
+  access: ["access", "api"],
+};
+const commonFields: Record<string, string[]> = {
+  render: ["renderer", "font_family", "default_mode", "default_preset"],
+  performance: ["device", "performance_profile", "max_concurrency"],
+  network: ["access_mode", "http_proxy", "https_proxy", "github_token"],
+  access: ["guest_test", "guest_editor", "guest_docs", "api_enabled"],
+  updates: [], appearance: [], editor: [],
+};
+const labels: Record<string, [string, string]> = {
+  host: ["监听地址", "Listen address"],
+  port: ["端口", "Port"],
+  webui_enabled: ["启用网页扩展", "Enable WebUI"],
+  public_url: ["公开地址", "Public URL"],
+  access_mode: ["访问模式", "Access mode"],
+  trusted_proxies: ["可信代理 IP / CIDR", "Trusted proxies IP / CIDR"],
+  http_proxy: ["HTTP 代理", "HTTP proxy"],
+  https_proxy: ["HTTPS 代理", "HTTPS proxy"],
+  no_proxy: ["代理例外", "Proxy exceptions"],
+  request_timeout: ["请求超时（秒）", "Request timeout (s)"],
+  github_token: ["GitHub Token", "GitHub token"],
+  parser_cache_ttl: ["解析缓存时间（秒）", "Parser cache TTL (s)"],
+  parser_cache_capacity: ["解析缓存条数", "Parser cache entries"],
+  inspect_cache_ttl: ["预览缓存时间（秒）", "Preview cache TTL (s)"],
+  inspect_cache_capacity: ["预览缓存条数", "Preview cache entries"],
+  image_cache_ttl: ["图片缓存时间（秒）", "Image cache TTL (s)"],
+  image_cache_capacity: ["图片缓存条数", "Image cache entries"],
+  renderer: ["渲染后端", "Renderer"],
+  device: ["执行设备", "Execution device"],
+  performance_profile: ["资源方案", "Resource profile"],
+  max_concurrency: ["PNG 并发", "PNG concurrency"],
+  render_timeout: ["渲染超时（秒）", "Render timeout (s)"],
+  render_queue_timeout: ["排队超时（秒）", "Queue timeout (s)"],
+  browser_sandbox: ["Chromium 沙箱", "Chromium sandbox"],
+  browser_path: ["Chromium 路径", "Chromium path"],
+  resvg_path: ["resvg 路径", "resvg path"],
+  font_family: ["卡片字体", "Card font"],
+  default_mode: ["默认格式", "Default format"],
+  default_preset: ["图片质量", "Image quality"],
+  guest_test: ["访客测试台", "Guest workbench"],
+  guest_editor: ["访客编辑台", "Guest editor"],
+  guest_docs: ["访客文档", "Guest documentation"],
+  api_enabled: ["启用密钥 API", "Enable keyed API"],
+  api_max_concurrency: ["API 总并发", "API concurrency"],
+  theme: ["默认主题", "Default theme"],
+  language: ["默认语言", "Default language"],
+  motion: ["默认启用动效", "Motion by default"],
+  editor_snap: ["默认自动吸附", "Snap by default"],
+  editor_bounds: ["默认限制越界", "Keep within canvas by default"],
+  editor_snap_threshold: ["默认吸附距离（px）", "Default snap threshold (px)"],
+  update_cache_ttl: ["更新检查缓存时间（秒）", "Update check cache TTL (s)"],
+  updates_enabled: ["允许内置更新", "Enable built-in updates"],
+  version_source_url: ["版本信息地址", "Version source URL"],
+};
+const optionNames: Record<string, [string, string]> = {
+  auto: ["自动", "Auto"],
+  cpu: ["CPU", "CPU"],
+  gpu: ["GPU", "GPU"],
+  eco: ["节能", "Energy saving"],
+  balanced: ["均衡", "Balanced"],
+  throughput: ["高吞吐", "Throughput"],
+  custom: ["自定义", "Custom"],
+  performance: ["快速", "Fast"],
+  quality: ["高质量", "Quality"],
+  local: ["本机", "Local"],
+  lan: ["局域网", "LAN"],
+  public: ["公网", "Public"],
+  system: ["跟随系统", "System"],
+  light: ["浅色", "Light"],
+  dark: ["深色", "Dark"],
+  zh: ["简体中文", "简体中文"],
+  en: ["English", "English"],
+};
+export default function Settings() {
+  const {
+    t,
+    lang,
+    setLang,
+    theme,
+    setTheme,
+    preferences,
+    setPreferences,
+    refreshSession,
+    message,
+  } = useApp();
+  const categoryMenu = useRef<HTMLElement>(null);
+  const categorySurface = useRef<HTMLElement>(null);
+  const [section, setSection] = useState("render");
+  usePageMotion(
+    categorySurface,
+    groups.findIndex(([key]) => key === section),
+    section,
+  );
+  const [runtime, setRuntime] = useState<any>(null);
+  const [settings, setSettings] = useState<Record<string, any>>({});
+  const [changes, setChanges] = useState<Record<string, any>>({});
+  const [fonts, setFonts] = useState<any[]>([]);
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [restart, setRestart] = useState(false);
+  const [restartPrompt, setRestartPrompt] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const restartPrompted = useRef(false);
+  const inFlight = useRef(false);
+  const latestChanges = useRef(changes);
+  latestChanges.current = changes;
+  const [nextUrl, setNextUrl] = useState("");
+  const [password, setPassword] = useState("");
+  const [budget, setBudget] = useState<any>(null);
+  const dirty = Object.keys(changes).length > 0;
+  useEffect(() => {
+    if (!dirty) return;
+    const before = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = "";
+    };
+    addEventListener("beforeunload", before);
+    return () => removeEventListener("beforeunload", before);
+  }, [dirty]);
+  const blocker = useBlocker(dirty || saving);
+  async function load() {
+    const data = await api("/state");
+    setRuntime(data);
+    setSettings(data.settings);
+    setRestart(!!data.restart_fields?.length);
+    setChanges({});
+  }
+  useEffect(() => {
+    load().catch((e) => setError(e.message));
+    api("/fonts")
+      .then((v) => setFonts(v.fonts))
+      .catch((e) => setError(e.message));
+  }, []);
+  function change(key: string, value: any) {
+    setError("");
+    setChanges((previous) => {
+      const next = { ...previous, [key]: value };
+      if ((!inFlight.current && value === settings[key]) ||
+          (schema[key]?.secret && value === "") ||
+          (key.startsWith("clear_") && !value))
+        delete next[key];
+      return next;
+    });
+  }
+  async function save() {
+    if (inFlight.current || !Object.keys(latestChanges.current).length) return;
+    const submitted = { ...latestChanges.current };
+    for (const [key, value] of Object.entries(submitted)) {
+      const item = runtime?.schema[key];
+      if (item?.type === "integer" &&
+          (value === "" || !Number.isInteger(value) || value < item.minimum || value > item.maximum)) {
+        setError(t(`${t(...labels[key])}：请输入 ${item.minimum}–${item.maximum} 之间的整数`,
+          `${t(...labels[key])}: enter an integer from ${item.minimum} to ${item.maximum}`));
+        return;
+      }
+    }
+    inFlight.current = true;
+    setSaving(true);
+    setError("");
+    try {
+      const value = await api("/settings", submitted, "PUT");
+      setSettings(value.settings);
+      setChanges((previous) =>
+        Object.fromEntries(
+          Object.entries(previous).filter(
+            ([key, current]) =>
+              !(key in submitted) || submitted[key] !== current,
+          ),
+        ),
+      );
+      setRestart(value.restart_required);
+      if (!value.restart_required) setRestartPrompt(false);
+      setNextUrl(value.next_url);
+      if (value.restart_required && !restartPrompted.current) {
+        restartPrompted.current = true;
+        setRestartPrompt(true);
+      }
+      await refreshSession();
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      inFlight.current = false;
+      setSaving(false);
+    }
+  }
+  useEffect(() => {
+    if (!runtime || !dirty || saving || error) return;
+    const timer = setTimeout(() => {
+      void save();
+    }, 700);
+    return () => clearTimeout(timer);
+  }, [changes, runtime, saving, error]);
+  useEffect(() => {
+    if (blocker.state === "blocked" && !dirty && !saving) blocker.proceed();
+  }, [blocker, dirty, saving]);
+  async function restartNow() {
+    setRestartPrompt(false);
+    setBusy(true);
+    const finish = beginRestart();
+    try {
+      const previous = await fetch("/health", {
+        cache: "no-store",
+        signal: AbortSignal.timeout(4000),
+      }).then((r) => r.json());
+      await api("/restart", {});
+      let ready = false;
+      for (let attempt = 0; attempt < 25; attempt++) {
+        await new Promise((resolve) => setTimeout(resolve, 1500));
+        try {
+          const health = await fetch("/health", {
+            cache: "no-store",
+            signal: AbortSignal.timeout(4000),
+          }).then((r) => r.json());
+          if (
+            health.status === "ok" &&
+            health.launch_id !== previous.launch_id
+          ) {
+            ready = true;
+            break;
+          }
+        } catch {
+          /* Wait for the new process. */
+        }
+      }
+      if (!ready)
+        throw new Error(
+          t(
+            "请检查服务或使用新的地址连接",
+            "Check the service or connect using its new address",
+          ),
+        );
+      await load();
+      await refreshSession();
+      setRestart(false);
+      restartPrompted.current = false;
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      finish();
+      setBusy(false);
+    }
+  }
+  const schema = runtime?.schema || {};
+  const keys = Object.keys(schema).filter(
+    (key) =>
+      (categoryGroups[section] || [section]).includes(schema[key].group) &&
+      !["gpu", "anonymous_api", "deployment_mode"].includes(key),
+  );
+  const available = keys.filter(key => key !== "max_concurrency" ||
+    (changes.performance_profile ?? settings.performance_profile) === "custom");
+  const visible = available.filter(key => commonFields[section]?.includes(key));
+  const advanced = available.filter(key => !visible.includes(key));
+  const title = groups.find(([id]) => id === section)!;
+  const renderField = (key: string) => {
+                    const item = schema[key];
+                    const value = changes[key] ?? settings[key];
+                    const overridden =
+                      settings.environment_overrides?.includes(key);
+                    const disabled =
+                      overridden ||
+                      busy ||
+                      (key === "max_concurrency" &&
+                        (changes.performance_profile ??
+                          settings.performance_profile) !== "custom");
+                    const label = t(...labels[key]);
+                    return (
+                      <div key={key} className="setting-field">
+                        {item.type === "boolean" ? (
+                          <Toggle
+                            label={label}
+                            value={!!value}
+                            disabled={disabled}
+                            onChange={(v) => change(key, v)}
+                          />
+                        ) : item.enum ? (
+                          <Choice
+                            label={label}
+                            value={String(value)}
+                            disabled={disabled}
+                            onChange={(v) => change(key, v)}
+                            options={item.enum.map((v: string) => [
+                              v,
+                              optionNames[v] ? t(...optionNames[v]) : v,
+                              (key === "device" &&
+                                v === "gpu" &&
+                                ["resvg", "cairosvg"].includes(
+                                  changes.renderer ?? settings.renderer,
+                                )) ||
+                                (key === "renderer" &&
+                                  v !== "auto" &&
+                                  !runtime.capabilities?.renderers?.[v]),
+                            ])}
+                          />
+                        ) : key === "font_family" ? (
+                          <Choice
+                            searchable
+                            label={label}
+                            value={value || "default"}
+                            disabled={disabled}
+                            onChange={(v) =>
+                              change(key, v === "default" ? "" : v)
+                            }
+                            options={[
+                              ["default", t("默认", "Default")],
+                              ...fonts.map(
+                                (f) => [f.name, f.name] as [string, string],
+                              ),
+                              ...(value && !fonts.some((f) => f.name === value)
+                                ? [[value, value] as [string, string]]
+                                : []),
+                            ]}
+                          />
+                        ) : (
+                          <Field
+                            label={label}
+                            value={
+                              item.secret ? changes[key] || "" : (value ?? "")
+                            }
+                            type={
+                              item.secret
+                                ? "password"
+                                : item.type === "integer"
+                                  ? "number"
+                                  : "text"
+                            }
+                            disabled={disabled}
+                            min={item.minimum}
+                            max={item.maximum}
+                            placeholder={
+                              item.secret && settings[key + "_configured"]
+                                ? t(
+                                    "已配置，输入可替换",
+                                    "Configured; enter to replace",
+                                  )
+                                : ""
+                            }
+                            onChange={(v) =>
+                              change(
+                                key,
+                                item.type === "integer" && v !== "" ? Number(v) : v,
+                              )
+                            }
+                          />
+                        )}
+                        {overridden && (
+                          <p className="field-hint">
+                            {t("由环境变量控制", "Controlled by environment")}:{" "}
+                            {item.env}
+                          </p>
+                        )}
+                        {item.secret && settings[key + "_configured"] && (
+                          <Toggle
+                            label={t("清除已保存值", "Clear saved value")}
+                            disabled={disabled}
+                            value={!!changes["clear_" + key]}
+                            onChange={(v) => change("clear_" + key, v)}
+                          />
+                        )}
+                      </div>
+                    );
+
+  };
+  return (
+    <>
+      <div className="page-title" data-tour="settings">
+        <div>
+          <span className="page-icon">
+            <Settings2 size={21} />
+          </span>
+          <h1>{t("设置", "Settings")}</h1>
+        </div>
+      </div>
+      <div className="settings-layout">
+        <nav
+          ref={categoryMenu}
+          className="settings-navigation"
+          aria-label={t("设置分类", "Settings categories")}
+        >
+          <SelectionIndicator container={categoryMenu} active={section} />
+          {groups.map(([id, zh, en]) => (
+            <Button
+              key={id}
+              id={`settings-tab-${id}`}
+              aria-controls="settings-panel"
+              variant="tertiary"
+              aria-pressed={id === section}
+              onPress={() => {
+                setSection(id);
+              }}
+            >
+              {t(zh, en)}
+            </Button>
+          ))}
+        </nav>
+        <div className="settings-content">
+          <section
+            ref={categorySurface}
+            id="settings-panel"
+            role="region"
+            aria-labelledby={`settings-tab-${section}`}
+            className="panel settings-current"
+          >
+            <div className="section-heading">
+              <h2>{t(title[1], title[2])}</h2>
+
+            </div>
+            {!runtime ? (
+              <p>{t("加载中", "Loading")}</p>
+            ) : (
+              <>
+                {section === "appearance" && (
+                  <div className="form-grid personal-settings">
+                    <Choice
+                      label={t("我的语言", "My language")}
+                      value={lang}
+                      onChange={setLang}
+                      options={[
+                        ["zh", "简体中文"],
+                        ["en", "English"],
+                      ]}
+                    />
+                    <Choice
+                      label={t("我的主题", "My theme")}
+                      value={theme}
+                      onChange={setTheme}
+                      options={["system", "light", "dark"].map((v) => [
+                        v,
+                        t(...optionNames[v]),
+                      ])}
+                    />
+                    <Toggle
+                      label={t("我的动效", "My motion")}
+                      value={preferences.motion}
+                      onChange={(v) => setPreferences({ motion: v })}
+                    />
+                    <Button
+                      variant="tertiary"
+                      onPress={() =>
+                        dispatchEvent(new Event("cortex:onboarding"))
+                      }
+                    >
+                      {t("重新观看介绍与教程", "Replay introduction & tour")}
+                    </Button>
+                  </div>
+                )}
+                {section === "editor" && (
+                  <div className="form-grid personal-settings">
+                    <Toggle
+                      label={t("自动吸附", "Snap to guides")}
+                      value={preferences.editor_snap}
+                      onChange={(v) => setPreferences({ editor_snap: v })}
+                    />
+                    <Toggle
+                      label={t("限制元素越界", "Keep elements within canvas")}
+                      value={preferences.editor_bounds}
+                      onChange={(v) => setPreferences({ editor_bounds: v })}
+                    />
+                    <Field
+                      label={t("吸附距离（px）", "Snap distance (px)")}
+                      type="number"
+                      min={1}
+                      max={24}
+                      value={preferences.editor_snap_threshold}
+                      onChange={(v) =>
+                        setPreferences({
+                          editor_snap_threshold: Math.max(
+                            1,
+                            Math.min(24, Number(v) || 6),
+                          ),
+                        })
+                      }
+                    />
+                  </div>
+                )}
+                <div className="form-grid">
+                  {visible.map(renderField)}
+
+                </div>
+                {!!advanced.length && (
+                  <details key={section} className="settings-advanced">
+                    <summary>{t(section === "appearance" || section === "editor" ? "新浏览器默认值" : "高级设置",
+                      section === "appearance" || section === "editor" ? "Defaults for new browsers" : "Advanced settings")}</summary>
+                    <div className="form-grid">{advanced.map(renderField)}</div>
+                  </details>
+                )}
+                {section === "network" && (
+                  <div className="row">
+                    <Button
+                      variant="tertiary"
+                      onPress={async () => {
+                        try {
+                          setBudget(await api("/github-budget"));
+                        } catch (e) {
+                          setError((e as Error).message);
+                        }
+                      }}
+                    >
+                      {t("查看 GitHub 配额", "GitHub budget")}
+                    </Button>
+                    {budget && (
+                      <span>
+                        {budget.remaining} / {budget.limit}
+                      </span>
+                    )}
+                  </div>
+                )}
+                {section === "performance" && runtime.capabilities && (
+                  <details className="runtime-summary settings-advanced">
+                    <summary>{t("运行信息", "Runtime details")}</summary>
+                    <p>
+                      {runtime.capabilities.platform} ·{" "}
+                      {runtime.capabilities.architecture} ·{" "}
+                      {runtime.capabilities.cpu_cores} CPU ·{" "}
+                      {runtime.capabilities.available_memory_mb} MiB
+                    </p>
+                    <p>
+                      {t("建议并发", "Suggested concurrency")}:{" "}
+                      {runtime.capabilities.recommended_concurrency} · GPU:{" "}
+                      {runtime.capabilities.gpu.available
+                        ? t("可用", "Available")
+                        : t("不可用", "Unavailable")}
+                    </p>
+                    {runtime.capabilities.gpu.reason && (
+                      <p>{runtime.capabilities.gpu.reason}</p>
+                    )}
+                    <p>
+                      {t("最近出图", "Last render")}:{" "}
+                      {runtime.renderer.last_execution?.renderer || "—"} /{" "}
+                      {runtime.renderer.last_execution?.device || "—"}
+                    </p>
+                    {runtime.renderer.last_execution?.fallback_reason && (
+                      <p>{runtime.renderer.last_execution.fallback_reason}</p>
+                    )}
+                  </details>
+                )}
+                {section === "access" && (
+                  <details className="settings-advanced">
+                    <summary>{t("修改管理员密码", "Change admin password")}</summary>
+                    <div className="password-settings">
+                    <Field
+                      label={t(
+                        "管理员新密码（至少 12 位）",
+                        "New admin password (12+ characters)",
+                      )}
+                      value={password}
+                      type="password"
+                      onChange={setPassword}
+                    />
+                    <Button
+                      variant="secondary"
+                      isDisabled={password.length < 12 || busy}
+                      onPress={async () => {
+                        setBusy(true);
+                        try {
+                          await api("/password", { password }, "PUT");
+                          setPassword("");
+                          await refreshSession();
+                          message(t("密码已更新", "Password updated"));
+                        } catch (e) {
+                          setError((e as Error).message);
+                        } finally {
+                          setBusy(false);
+                        }
+                      }}
+                    >
+                      {t("更新密码", "Update password")}
+                    </Button>
+                    </div>
+                  </details>
+                )}
+              </>
+            )}
+          </section>
+          {section === "updates" && runtime && (
+            <Updates
+              managed={
+                settings.deployment_mode === "container" ||
+                !settings.updates_enabled
+              }
+            />
+          )}
+          <div className="save-bar">
+            <span aria-live="polite">
+              {saving
+                ? t("正在自动保存", "Autosaving")
+                : t("自动保存", "Autosave")}
+            </span>
+            <div className="row">
+              {error && dirty && (
+                <Button variant="tertiary" isDisabled={saving} onPress={save}>
+                  {t("重试", "Retry")}
+                </Button>
+              )}
+              <Button
+                variant="secondary"
+                isDisabled={busy || dirty || saving}
+                onPress={() => setRestartPrompt(true)}
+              >
+                <RefreshCw size={16} />
+                {restart
+                  ? t("重启服务 · 待生效", "Restart · pending changes")
+                  : t("重启服务", "Restart service")}
+              </Button>
+            </div>
+          </div>
+          {restart && nextUrl && (
+            <p>
+              {t("重启后的地址", "Address after restart")}:{" "}
+              <a href={nextUrl}>{nextUrl}</a>
+            </p>
+          )}
+          <ErrorBox error={error} />
+        </div>
+      </div>
+      {restartPrompt && (
+        <Modal.Backdrop
+          isOpen
+          isDismissable
+          onOpenChange={(open) => {
+            if (!open) setRestartPrompt(false);
+          }}
+        >
+          <Modal.Container>
+            <Modal.Dialog
+              className="panel settings-guard"
+              aria-label={t("重启服务", "Restart service")}
+            >
+              <h2>{t("重启服务", "Restart service")}</h2>
+              <p>
+                {restart
+                  ? t(
+                      "修改已自动保存，重启后生效。",
+                      "Changes were saved automatically. Restart to apply them.",
+                    )
+                  : t(
+                      "重启期间连接会短暂中断。",
+                      "The connection will briefly close during restart.",
+                    )}
+              </p>
+              <div className="row">
+                <Button
+                  variant="tertiary"
+                  onPress={() => setRestartPrompt(false)}
+                >
+                  {t("稍后重启", "Restart later")}
+                </Button>
+                <Button
+                  isDisabled={saving || dirty || busy}
+                  onPress={restartNow}
+                >
+                  {t("重启", "Restart")}
+                </Button>
+              </div>
+            </Modal.Dialog>
+          </Modal.Container>
+        </Modal.Backdrop>
+      )}
+      {blocker.state === "blocked" && !error && (
+        <Modal.Backdrop isOpen isDismissable={false}>
+          <Modal.Container>
+            <Modal.Dialog
+              className="panel settings-guard"
+              aria-label={t("自动保存", "Autosave")}
+            >
+              <h2>{t("自动保存", "Autosave")}</h2>
+              <p>
+                {error ||
+                  t(
+                    "正在保存设置，完成后继续。",
+                    "Saving settings before continuing.",
+                  )}
+              </p>
+              <div className="row">
+                <Button variant="secondary" onPress={() => blocker.reset()}>
+                  {t("继续编辑", "Keep editing")}
+                </Button>
+                {error && <Button onPress={save}>{t("重试", "Retry")}</Button>}
+              </div>
+            </Modal.Dialog>
+          </Modal.Container>
+        </Modal.Backdrop>
+      )}
+    </>
+  );
+}
+function Updates({ managed }: { managed: boolean }) {
+  const { t } = useApp();
+  const [release, setRelease] = useState<any>(null);
+  const [state, setState] = useState<any>({ stage: "idle" });
+  const [points, setPoints] = useState<any[]>([]);
+  const [version, setVersion] = useState("");
+  const [changelog, setChangelog] = useState("");
+  const [error, setError] = useState("");
+  const [view, setView] = useState("release");
+  const updateSurface = useRef<HTMLDivElement>(null);
+  usePageMotion(updateSurface, ["release", "restore", "changelog"].indexOf(view), view);
+  const [restorePage, setRestorePage] = useState(0);
+  const [checking, setChecking] = useState(false);
+  const [started, setStarted] = useState(false);
+  const finishAnimation = useRef<(() => void) | null>(null);
+  useEffect(
+    () => () => {
+      finishAnimation.current?.();
+    },
+    [],
+  );
+  async function check() {
+    setChecking(true);
+    setError("");
+    try {
+      const data = await api("/updates/release");
+      setRelease(data);
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setChecking(false);
+    }
+  }
+  useEffect(() => {
+    check();
+    api("/state")
+      .then((data) => {
+        setPoints(data.restore_points);
+        setVersion(data.project.version);
+        setState(data.update);
+      })
+      .catch((e) => setError(e.message));
+    api("/updates/changelog")
+      .then((data) => setChangelog(data.content))
+      .catch(() => {});
+  }, []);
+  const active =
+    started ||
+    [
+      "queued",
+      "backup",
+      "download",
+      "dependencies",
+      "verify",
+      "restart",
+      "restore",
+    ].includes(state.stage);
+  useEffect(() => {
+    if (!active) return;
+    let timer: ReturnType<typeof setTimeout>;
+    let stopped = false;
+    let failures = 0;
+    async function poll() {
+      try {
+        const data = await api("/updates/status");
+        if (stopped) return;
+        setState(data);
+        if (data.stage === "restart" && !finishAnimation.current)
+          finishAnimation.current = beginRestart();
+        failures = 0;
+        if (["failed", "success", "idle"].includes(data.stage)) {
+          finishAnimation.current?.();
+          finishAnimation.current = null;
+          setStarted(false);
+          api("/state")
+            .then((v) => {
+              if (!stopped) {
+                setPoints(v.restore_points);
+                setVersion(v.project.version);
+              }
+            })
+            .catch(() => {});
+          return;
+        }
+      } catch {
+        if (stopped) return;
+        failures++;
+        if (failures > 40) {
+          finishAnimation.current?.();
+          finishAnimation.current = null;
+          setError(
+            t(
+              "连接未恢复，请检查服务或重新登录",
+              "Connection did not recover; check the service or sign in again",
+            ),
+          );
+          setStarted(false);
+          return;
+        }
+      }
+      timer = setTimeout(poll, 1500);
+    }
+    timer = setTimeout(poll, 1500);
+    return () => {
+      stopped = true;
+      clearTimeout(timer);
+    };
+  }, [active, t("连接", "connection")]);
+  const [confirmation, setConfirmation] = useState<{path: string; text: string} | null>(null);
+  const operation = (path: string, text: string) => setConfirmation({path, text});
+  async function executeOperation(path: string) {
+    setError("");
+    setState(await api(path, {}));
+    setStarted(true);
+  }
+  const stageNames: Record<string, string> = {
+    idle: t("就绪", "Ready"),
+    queued: t("排队中", "Queued"),
+    backup: t("创建还原点", "Creating restore point"),
+    download: t("下载版本", "Downloading release"),
+    dependencies: t("安装依赖", "Installing dependencies"),
+    verify: t("验证版本", "Verifying release"),
+    restart: t("重启中", "Restarting"),
+    restore: t("恢复中", "Restoring"),
+    success: t("已完成", "Completed"),
+    failed: t("未完成", "Failed"),
+  };
+  return (
+    <div className="updates-grid">
+      {confirmation && <ConfirmDialog title={t("更新与恢复", "Update & restore")}
+        action={t("继续并重启", "Continue & restart")} close={() => setConfirmation(null)}
+        onConfirm={() => executeOperation(confirmation.path)}>{confirmation.text}</ConfirmDialog>}
+      {managed && (
+        <p role="status">
+          {t(
+            "当前部署通过外部环境更新",
+            "Updates are managed by your deployment",
+          )}
+        </p>
+      )}
+      <div className="row">
+        {[
+          ["release", t("正式版本", "Release")],
+          ["restore", t("还原点", "Restore points")],
+          ["changelog", t("更新日志", "Changelog")],
+        ].map(([key, label]) => (
+          <Button
+            key={key}
+            variant={view === key ? "secondary" : "tertiary"}
+            onPress={() => setView(key)}
+          >
+            {label}
+          </Button>
+        ))}
+      </div>
+      <div ref={updateSurface} className="form-stack">
+        {view === "release" && (
+          <section className="panel settings-panel">
+            <div className="section-heading">
+              <h2>{t("正式版本", "Official releases")}</h2>
+              <Button
+                variant="tertiary"
+                isIconOnly
+                aria-label={t("检查更新", "Check for updates")}
+                isDisabled={checking || active}
+                onPress={check}
+              >
+                <RefreshCw size={16} className={checking ? "spin" : ""} />
+              </Button>
+            </div>
+            <div className="version-display">
+              <span className="subtle">{t("当前版本", "Installed")}</span>
+              <strong>v{version || "—"}</strong>
+            </div>
+            <div className="version-next">
+              <span>{t("最新正式版", "Latest release")}</span>
+              <strong>{release?.version || "—"}</strong>
+            </div>
+            <Button
+              fullWidth
+              isDisabled={
+                managed ||
+                !release?.available ||
+                active ||
+                release?.version?.replace(/^v/, "") === version
+              }
+              onPress={() =>
+                operation(
+                  "/update",
+                  t(
+                    "备份后安装正式版本并重启？源码工作区不会被覆盖。",
+                    "Back up, install this release and restart? Your source checkout will be preserved.",
+                  ),
+                )
+              }
+            >
+              <Download size={16} />
+              {t("更新并重启", "Update & restart")}
+            </Button>
+            {release && !release.available && (
+              <p className="font-note">
+                {t(
+                  "暂无可安装的正式版本",
+                  "No installable official release yet",
+                )}
+              </p>
+            )}
+            <div
+              className={
+                "update-status " + (state.stage === "failed" ? "failed" : "")
+              }
+              role="status"
+            >
+              {active ? (
+                <LoaderCircle size={15} className="spin" />
+              ) : (
+                <span className="dot" />
+              )}
+              {stageNames[state.stage] || state.stage}
+            </div>
+            {state.stage === "failed" && <ErrorBox error={state.message} />}
+            <ErrorBox error={error} />
+          </section>
+        )}
+        {view === "restore" && (
+          <section className="panel settings-panel">
+            <h2>
+              <History size={18} />
+              {t("还原点", "Restore points")}
+            </h2>
+            {!points.length ? (
+              <p className="subtle">{t("暂无还原点", "No restore points")}</p>
+            ) : (
+              points
+                .slice(restorePage * 3, restorePage * 3 + 3)
+                .map((point) => (
+                  <div className="restore-row" key={point.id}>
+                    <div>
+                      <strong>{point.version}</strong>
+                      <span className="subtle">
+                        {new Date(point.created_at).toLocaleString()}
+                      </span>
+                    </div>
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      isDisabled={managed || active}
+                      onPress={() =>
+                        operation(
+                          "/restore/" + point.id + "?confirm=true",
+                          t(
+                            "恢复所选版本及依赖，并重启？",
+                            "Restore the selected version and its dependencies, then restart?",
+                          ),
+                        )
+                      }
+                    >
+                      {t("恢复", "Restore")}
+                    </Button>
+                  </div>
+                ))
+            )}
+            {points.length > 3 && (
+              <div className="row">
+                <Button
+                  variant="tertiary"
+                  isDisabled={restorePage === 0}
+                  onPress={() => setRestorePage(restorePage - 1)}
+                >
+                  {t("上一页", "Previous")}
+                </Button>
+                <span>
+                  {restorePage + 1}/{Math.ceil(points.length / 3)}
+                </span>
+                <Button
+                  variant="tertiary"
+                  isDisabled={(restorePage + 1) * 3 >= points.length}
+                  onPress={() => setRestorePage(restorePage + 1)}
+                >
+                  {t("下一页", "Next")}
+                </Button>
+              </div>
+            )}
+          </section>
+        )}
+      {view === "changelog" && (
+        <section className="panel changelog-panel">
+          <div className="section-heading">
+            <h2>{t("更新日志", "Changelog")}</h2>
+            <span className="subtle">
+              {release?.version || t("本地", "Local")}
+            </span>
+          </div>
+          <div className="changelog">
+            <Markdown>
+              {release?.notes ||
+                changelog ||
+                t("暂无更新日志", "No release notes")}
+            </Markdown>
+          </div>
+        </section>
+      )}
+      </div>
+    </div>
+  );
+}
