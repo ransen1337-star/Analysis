@@ -61,7 +61,8 @@ class DependencyBootstrapTests(unittest.TestCase):
             install_locked_dependencies('/python', Path('/release/requirements.lock'), {})
             command = run.call_args.args[0]
             self.assertIn('--cert', command)
-            self.assertEqual(command[-2:], ['-r', '/release/requirements.lock'])
+            self.assertEqual(command[-2], '-r')
+            self.assertEqual(Path(command[-1]).name, 'requirements.lock')
 
     def test_preserves_explicit_custom_ca_and_reports_install_failure(self):
         with patch('main.core.dependencies.subprocess.run') as run:

@@ -1,0 +1,55 @@
+name: Python dependency packages
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '0 9 * * 1'
+permissions:
+  contents: read
+concurrency:
+  group: dependency-packages-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  wheelhouse:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-latest
+            target: linux-x64
+          - runner: ubuntu-24.04-arm
+            target: linux-arm64
+          - runner: macos-15-intel
+            target: macos-intel
+          - runner: macos-15
+            target: macos-apple-silicon
+          - runner: windows-latest
+            target: windows-x64
+          - runner: windows-11-arm
+            target: windows-arm64
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - name: Install certificate bundle helper
+        run: python -m pip install certifi
+      - name: Download locked dependencies for this platform
+        run: python scripts/fetch_dependencies.py --output dist/dependency-wheelhouse
+      - name: Verify offline installation
+        run: |
+          python -m venv .dependency-check
+          .dependency-check/bin/python -m pip install --no-index --find-links dist/dependency-wheelhouse -r main/requirements.lock
+        if: runner.os != 'Windows'
+      - name: Verify offline installation on Windows
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          python -m venv .dependency-check
+          .\.dependency-check\Scripts\python.exe -m pip install --no-index --find-links dist/dependency-wheelhouse -r main/requirements.lock
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cortex-dependencies-${{ matrix.target }}-py313
+          path: dist/dependency-wheelhouse/
+          if-no-files-found: error
+          retention-days: 30
