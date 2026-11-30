@@ -21,7 +21,8 @@ COPY main /app/main
 COPY webui/backend /app/webui/backend
 COPY webui/__init__.py /app/webui/__init__.py
 COPY --from=frontend /build/webui/dist /app/webui/dist
-COPY start.py CHANGELOG.md LICENSE LICENSE.zh-CN.md NOTICE TRADEMARKS.md /app/
+COPY start.py README.md LICENSE NOTICE TRADEMARKS.md /app/
+COPY docs /app/docs
 RUN mkdir /data && chown cortex:cortex /data
 USER cortex
 VOLUME /data

@@ -75,7 +75,7 @@ def create_restore_point():
     if not current:
         metadata['source_python'] = os.environ.get(BOOTSTRAP_PYTHON, sys.executable)
         with zipfile.ZipFile(destination/'source.zip','w',zipfile.ZIP_DEFLATED) as archive:
-            roots = ['main', '.env.example', 'start.py', 'deploy', 'DEVELOPMENT.md', 'CHANGELOG.md', 'LICENSE', 'LICENSE.zh-CN.md', 'NOTICE', 'TRADEMARKS.md']
+            roots = ['main', '.env.example', 'start.py', 'deploy', 'docs', 'README.md', 'LICENSE', 'NOTICE', 'TRADEMARKS.md']
             from main.core.extensions import installed_extensions
             for extension in installed_extensions():
                 roots.extend(extension.release_files())

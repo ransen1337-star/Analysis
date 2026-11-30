@@ -1,17 +1,28 @@
 name: Official release
 on:
+  push:
+    branches: [main]
   release:
     types: [published]
 permissions:
-  contents: write
+  contents: read
+concurrency:
+  group: official-release
+  cancel-in-progress: false
 jobs:
   bundle:
-    if: ${{ !github.event.release.prerelease && !github.event.release.draft }}
+    if: >-
+      (github.event_name == 'push' && contains(github.event.head_commit.message, '[release]')) ||
+      (github.event_name == 'release' && !github.event.release.prerelease && !github.event.release.draft)
+    permissions:
+      contents: write
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ github.event.release.tag_name }}
+          ref: ${{ github.event_name == 'release' && github.event.release.tag_name || github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
@@ -23,14 +34,43 @@ jobs:
       - run: sudo apt-get update && sudo apt-get install -y libcairo2 fontconfig fonts-noto-cjk
       - run: python -m pip install -r main/requirements.lock
       - run: npm ci --prefix webui && npm run build --prefix webui
-      - name: Verify release tag
-        env:
-          RELEASE_TAG: ${{ github.event.release.tag_name }}
-        run: python -c "import os; from main.core.branding import PROJECT_VERSION; assert os.environ['RELEASE_TAG'].removeprefix('v') == PROJECT_VERSION"
-      - run: python -m unittest discover -s tests -v
-      - run: python scripts/build_release.py
-      - name: Attach installation bundle
+      - name: Validate version and release notes
+        id: release
+        run: python scripts/prepare_release.py
+      - name: Refuse duplicate push releases
+        if: github.event_name == 'push'
         env:
           GH_TOKEN: ${{ github.token }}
-          RELEASE_TAG: ${{ github.event.release.tag_name }}
-        run: gh release upload "$RELEASE_TAG" dist/cortex-release.zip dist/cortex-release.zip.sha256
+          RELEASE_TAG: ${{ steps.release.outputs.tag }}
+        run: |
+          if git show-ref --verify --quiet "refs/tags/$RELEASE_TAG"; then
+            echo "Tag $RELEASE_TAG already exists; use a new version."
+            exit 1
+          fi
+          if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
+            echo "Release $RELEASE_TAG already exists."
+            exit 1
+          fi
+      - run: python -m unittest discover -s tests -v
+      - run: python scripts/build_release.py
+      - name: Create official source release
+        if: github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ steps.release.outputs.tag }}
+          RELEASE_COMMIT: ${{ github.sha }}
+        run: >-
+          gh release create "$RELEASE_TAG"
+          --target "$RELEASE_COMMIT" --title "Cortex $RELEASE_TAG"
+          --notes-file dist/release-notes.md
+          dist/cortex-release.zip dist/cortex-release.zip.sha256
+          dist/cortex-core.zip dist/cortex-core.zip.sha256
+      - name: Attach source bundles to a manually published release
+        if: github.event_name == 'release'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ steps.release.outputs.tag }}
+        run: >-
+          gh release upload "$RELEASE_TAG"
+          dist/cortex-release.zip dist/cortex-release.zip.sha256
+          dist/cortex-core.zip dist/cortex-core.zip.sha256

@@ -14,7 +14,7 @@ from main.core.extensions import installed_extensions
 parser = argparse.ArgumentParser()
 parser.add_argument('--core', action='store_true', help='Exclude optional extensions')
 args = parser.parse_args()
-roots = ['main','.env.example','start.py','deploy','DEVELOPMENT.md','CHANGELOG.md','LICENSE','LICENSE.zh-CN.md','NOTICE','TRADEMARKS.md']
+roots = ['main','.env.example','start.py','deploy','docs','README.md','LICENSE','NOTICE','TRADEMARKS.md']
 if not args.core:
     for extension in installed_extensions():
         extension.validate_release(ROOT)

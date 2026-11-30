@@ -8,9 +8,9 @@
 **Bilibili、抖音与 GitHub 公开链接解析 API 源码项目**
 
 <p>
-  <a href="README.en.md"><strong>English</strong></a>
+  <a href="docs/README.en.md"><strong>English</strong></a>
   &nbsp;|&nbsp;
-  <a href="README.zh-CN.md"><strong>简体中文</strong></a>
+  <a href="docs/README.zh-CN.md"><strong>简体中文</strong></a>
 </p>
 
 <p>
@@ -41,7 +41,7 @@ It provides:
 - isolated official-release updates with restore points and startup rollback
 - a clean `main/` application layout with `start.py` as the only root entry
 
-See [DEVELOPMENT.md](DEVELOPMENT.md) for WebUI development, configurable access modes and official release updates.
+See [DEVELOPMENT.md](docs/DEVELOPMENT.md) for WebUI development, configurable access modes and official release updates.
 
 ## Shared Response Schema
 
@@ -259,7 +259,7 @@ http://127.0.0.1:8000/console/
 
 The console can store GitHub credentials, renderer options, and HTTP/HTTPS proxy settings in `.cortex/config.json`. This local file is ignored by Git and sensitive values are never returned to the browser. Settings take effect after a service restart.
 
-The update panel installs compatible official Releases only, with release notes beside the update controls. Each version uses an isolated Python environment and compiled UI; failed startup restores the previous version without resetting the source checkout. See [DEVELOPMENT.md](DEVELOPMENT.md) for development, access policies and deployment.
+The update panel installs compatible official Releases only, with release notes beside the update controls. Each version uses an isolated Python environment and compiled UI; failed startup restores the previous version without resetting the source checkout. See [DEVELOPMENT.md](docs/DEVELOPMENT.md) for development, access policies and deployment.
 
 ## Example Endpoints
 
@@ -297,6 +297,7 @@ webui/
 
 scripts/                      Build, package and smoke-check tools
 deploy/                       Docker and platform deployment examples
+docs/                         Translations, release notes and guides
 tests/                        Focused backend and packaging checks
 start.py                      Supervised launcher
 ```
@@ -319,15 +320,16 @@ The startup version check reads the remote source configured by `CORTEX_VERSION_
 
 ## Docs
 
-- English details: [README.en.md](README.en.md)
-- 中文说明: [README.zh-CN.md](README.zh-CN.md)
+- English details: [README.en.md](docs/README.en.md)
+- 中文说明: [README.zh-CN.md](docs/README.zh-CN.md)
+- [Release guide](docs/RELEASES.md)
 
 ## License
 
 Cortex is source-available under `PolyForm Noncommercial 1.0.0`.
 
 - English license: [LICENSE](LICENSE)
-- 中文参考: [LICENSE.zh-CN.md](LICENSE.zh-CN.md)
+- 中文参考: [LICENSE.zh-CN.md](docs/LICENSE.zh-CN.md)
 - Required notices: [NOTICE](NOTICE)
 - Trademark notes: [TRADEMARKS.md](TRADEMARKS.md)
 
@@ -337,4 +339,4 @@ Cortex is source-available under `PolyForm Noncommercial 1.0.0`.
 
 ## Architecture and deployment
 
-WebUI is an optional extension containing its frontend and backend in `webui/`, connected through `main/webui_bridge.py`. Configuration definitions live in `main/config/`. Removing the extension and bridge leaves a standalone API without sign-in or key verification. See [deployment and performance](deploy/README.md).
+WebUI is an optional extension containing its frontend and backend in `webui/`, connected through `main/webui_bridge.py`. Configuration definitions live in `main/config/`. Removing the extension and bridge leaves a standalone API without sign-in or key verification. See [deployment and performance](docs/DEPLOYMENT.md).

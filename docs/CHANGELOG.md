@@ -5,6 +5,7 @@ All notable changes to Cortex are documented in this file.
 ## Unreleased
 
 - Server-owned platform layout schemes with draggable elements, protected defaults and immediate application to all card request entry points.
+- Explicit `[release]` pushes now validate the versioned changelog and publish both checked source bundles automatically.
 
 ### Added
 

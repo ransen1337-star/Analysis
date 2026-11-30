@@ -93,7 +93,7 @@ geometry, tutorial cards and copy transition between steps. Reduced-motion
 preferences bypass these effects. Brand SVGs contain paths rather than live text,
 and no white correction polygons are used.
 
-See `deploy/README.md` for the CPU/GPU matrix, optional resvg, container bootstrap,
+See [deployment guide](DEPLOYMENT.md) for the CPU/GPU matrix, optional resvg, container bootstrap,
 and full/core bundle commands. Docker and unavailable physical GPU combinations
 must not be reported as tested solely because a local build passes.
 
@@ -114,3 +114,5 @@ hover states use reversible opacity/color transitions.
 
 The font selector uses HeroUI ComboBox search. Analytics uses the page's vertical
 scroll when its charts exceed the viewport, avoiding clipped lower panels.
+
+See [RELEASES.md](RELEASES.md) for the automated official release process.

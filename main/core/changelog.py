@@ -3,7 +3,7 @@
 from pathlib import Path
 
 
-CHANGELOG_PATH = Path(__file__).resolve().parents[2] / "CHANGELOG.md"
+CHANGELOG_PATH = Path(__file__).resolve().parents[2] / "docs" / "CHANGELOG.md"
 
 
 def print_changelog() -> None:

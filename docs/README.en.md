@@ -1,13 +1,13 @@
 <div align="center">
 
-<img src="main/assets/branding/cortex-logo.svg" alt="Cortex logo" width="420">
+<img src="../main/assets/branding/cortex-logo.svg" alt="Cortex logo" width="420">
 
 # Cortex
 
 **API-only source code project for public Bilibili, Douyin, and GitHub link analysis**
 
 <p>
-  <a href="README.md"><strong>Overview</strong></a>
+  <a href="../README.md"><strong>Overview</strong></a>
   &nbsp;|&nbsp;
   <a href="README.zh-CN.md"><strong>简体中文</strong></a>
 </p>
@@ -85,12 +85,12 @@ PNG cards use CairoSVG by default and require the system Cairo library. On macOS
 <table>
   <tr>
     <td width="50%" align="center" valign="top">
-      <img src="main/assets/docs/readme-bilibili-card.png" alt="Bilibili share card preview" width="96%">
+      <img src="../main/assets/docs/readme-bilibili-card.png" alt="Bilibili share card preview" width="96%">
       <br>
       <strong>Bilibili Share Card</strong>
     </td>
     <td width="50%" align="center" valign="top">
-      <img src="main/assets/docs/readme-douyin-card.png" alt="Douyin share card preview" width="96%">
+      <img src="../main/assets/docs/readme-douyin-card.png" alt="Douyin share card preview" width="96%">
       <br>
       <strong>Douyin Share Card</strong>
     </td>
@@ -221,8 +221,8 @@ PNG cards use CairoSVG by default and require the system Cairo library. On macOS
 
 Snapshot files:
 
-- [main/assets/docs/readme-bilibili-response.json](main/assets/docs/readme-bilibili-response.json)
-- [main/assets/docs/readme-douyin-response.json](main/assets/docs/readme-douyin-response.json)
+- [main/assets/docs/readme-bilibili-response.json](../main/assets/docs/readme-bilibili-response.json)
+- [main/assets/docs/readme-douyin-response.json](../main/assets/docs/readme-douyin-response.json)
 
 ## Quick Start
 
@@ -290,7 +290,7 @@ The WebUI update check uses official published Releases; it does not install the
 
 ## Notes
 
-> #### <img src="main/assets/branding/callout-important.svg" alt="" width="18" align="absmiddle"> IMPORTANT
+> #### <img src="../main/assets/branding/callout-important.svg" alt="" width="18" align="absmiddle"> IMPORTANT
 >
 > - Repository examples are fixed to `https://www.bilibili.com/video/BV15kVJzYE5N/`
 > - Repository examples are fixed to `https://www.iesdouyin.com/share/video/7634486870264597775/`
@@ -300,17 +300,18 @@ The WebUI update check uses official published Releases; it does not install the
 
 ## Other Docs
 
-- Overview: [README.md](README.md)
+- Overview: [README.md](../README.md)
 - 简体中文: [README.zh-CN.md](README.zh-CN.md)
+- [Release guide](RELEASES.md)
 
 ## License
 
 Cortex is source-available under `PolyForm Noncommercial 1.0.0`.
 
-- [LICENSE](LICENSE)
+- [LICENSE](../LICENSE)
 - [LICENSE.zh-CN.md](LICENSE.zh-CN.md)
-- [NOTICE](NOTICE)
-- [TRADEMARKS.md](TRADEMARKS.md)
+- [NOTICE](../NOTICE)
+- [TRADEMARKS.md](../TRADEMARKS.md)
 
 ---
 
@@ -318,4 +319,4 @@ Cortex is source-available under `PolyForm Noncommercial 1.0.0`.
 
 ## Architecture and deployment
 
-WebUI is an optional extension containing its frontend and backend in `webui/`, connected through `main/webui_bridge.py`. Configuration definitions live in `main/config/`. Removing the extension and bridge leaves a standalone API without sign-in or key verification. See [deployment and performance](deploy/README.md).
+WebUI is an optional extension containing its frontend and backend in `webui/`, connected through `main/webui_bridge.py`. Configuration definitions live in `main/config/`. Removing the extension and bridge leaves a standalone API without sign-in or key verification. See [deployment and performance](DEPLOYMENT.md).

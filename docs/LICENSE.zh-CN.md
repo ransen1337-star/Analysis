@@ -2,7 +2,7 @@
 
 > 本文件为便于阅读而提供的中文参考译文，并非官方法律文本，也不构成法律意见。
 >
-> 如本文件与仓库根目录中的英文原文 [LICENSE](LICENSE) 存在任何冲突、歧义或理解差异，以英文原文为准。
+> 如本文件与仓库根目录中的英文原文 [LICENSE](../LICENSE) 存在任何冲突、歧义或理解差异，以英文原文为准。
 >
 > 官方许可页面：<https://polyformproject.org/licenses/noncommercial/1.0.0>
 
@@ -144,9 +144,9 @@ Required Notice: Copyright Yoyodyne, Inc. (http://example.com)
 
 就本仓库 `Cortex` 而言，除以上许可条款外，还应同时注意以下仓库内说明文件：
 
-- 转载或再分发时，请保留仓库中的 [NOTICE](NOTICE)
+- 转载或再分发时，请保留仓库中的 [NOTICE](../NOTICE)
 - 项目署名应保留为 `Cortex by Ransen1337-star`
-- `Cortex` 名称与 logo 的商标使用不随本许可一并授予，详见 [TRADEMARKS.md](TRADEMARKS.md)
+- `Cortex` 名称与 logo 的商标使用不随本许可一并授予，详见 [TRADEMARKS.md](../TRADEMARKS.md)
 
 ---
 

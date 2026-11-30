@@ -1,13 +1,13 @@
 <div align="center">
 
-<img src="main/assets/branding/cortex-logo.svg" alt="Cortex 标志" width="420">
+<img src="../main/assets/branding/cortex-logo.svg" alt="Cortex 标志" width="420">
 
 # Cortex
 
 **面向 Bilibili、抖音与 GitHub 公开链接解析的 API 源码项目**
 
 <p>
-  <a href="README.md"><strong>总览</strong></a>
+  <a href="../README.md"><strong>总览</strong></a>
   &nbsp;|&nbsp;
   <a href="README.en.md"><strong>English</strong></a>
 </p>
@@ -94,12 +94,12 @@ PNG 默认使用 CairoSVG，需安装系统 Cairo 库。macOS 可执行 `brew in
 <table>
   <tr>
     <td width="50%" align="center" valign="top">
-      <img src="main/assets/docs/readme-bilibili-card.png" alt="Bilibili 分享卡片预览" width="96%">
+      <img src="../main/assets/docs/readme-bilibili-card.png" alt="Bilibili 分享卡片预览" width="96%">
       <br>
       <strong>Bilibili 分享卡片</strong>
     </td>
     <td width="50%" align="center" valign="top">
-      <img src="main/assets/docs/readme-douyin-card.png" alt="抖音分享卡片预览" width="96%">
+      <img src="../main/assets/docs/readme-douyin-card.png" alt="抖音分享卡片预览" width="96%">
       <br>
       <strong>抖音分享卡片</strong>
     </td>
@@ -230,8 +230,8 @@ PNG 默认使用 CairoSVG，需安装系统 Cairo 库。macOS 可执行 `brew in
 
 快照文件：
 
-- [main/assets/docs/readme-bilibili-response.json](main/assets/docs/readme-bilibili-response.json)
-- [main/assets/docs/readme-douyin-response.json](main/assets/docs/readme-douyin-response.json)
+- [main/assets/docs/readme-bilibili-response.json](../main/assets/docs/readme-bilibili-response.json)
+- [main/assets/docs/readme-douyin-response.json](../main/assets/docs/readme-douyin-response.json)
 
 ## 快速开始
 
@@ -298,7 +298,7 @@ WebUI 的更新检查使用官方正式 Release；开发分支不会成为安装
 
 ## 说明
 
-> #### <img src="main/assets/branding/callout-important.svg" alt="" width="18" align="absmiddle"> 重要
+> #### <img src="../main/assets/branding/callout-important.svg" alt="" width="18" align="absmiddle"> 重要
 >
 > - 仓库内示例链接固定为 `https://www.bilibili.com/video/BV15kVJzYE5N/`
 > - 仓库内示例链接固定为 `https://www.iesdouyin.com/share/video/7634486870264597775/`
@@ -308,17 +308,18 @@ WebUI 的更新检查使用官方正式 Release；开发分支不会成为安装
 
 ## 其他文档
 
-- 总览: [README.md](README.md)
+- 总览: [README.md](../README.md)
 - English: [README.en.md](README.en.md)
+- [发布说明](RELEASES.md)
 
 ## 协议
 
 Cortex 采用 `PolyForm Noncommercial 1.0.0` 源码开放协议。
 
-- [LICENSE](LICENSE)
+- [LICENSE](../LICENSE)
 - [LICENSE.zh-CN.md](LICENSE.zh-CN.md)
-- [NOTICE](NOTICE)
-- [TRADEMARKS.md](TRADEMARKS.md)
+- [NOTICE](../NOTICE)
+- [TRADEMARKS.md](../TRADEMARKS.md)
 
 ---
 
@@ -326,4 +327,4 @@ Cortex 采用 `PolyForm Noncommercial 1.0.0` 源码开放协议。
 
 ## 架构与部署
 
-WebUI 现在是可选扩展，页面和专用后端位于 `webui/`，通过 `main/webui_bridge.py` 接入。环境配置统一定义在 `main/config/`。移除扩展与接入文件后，核心 API 无需登录或密钥。详见 [部署与性能说明](deploy/README.md)。
+WebUI 现在是可选扩展，页面和专用后端位于 `webui/`，通过 `main/webui_bridge.py` 接入。环境配置统一定义在 `main/config/`。移除扩展与接入文件后，核心 API 无需登录或密钥。详见 [部署与性能说明](DEPLOYMENT.md)。

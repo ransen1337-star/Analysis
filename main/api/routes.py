@@ -87,7 +87,7 @@ def register_routes(
 
     @app.get("/LICENSE.zh-CN.md", include_in_schema=False)
     def license_zh_file() -> FileResponse:
-        return FileResponse(Path(__file__).resolve().parents[2] / "LICENSE.zh-CN.md", media_type="text/plain")
+        return FileResponse(Path(__file__).resolve().parents[2] / "docs" / "LICENSE.zh-CN.md", media_type="text/plain")
 
     @app.get(
         "/api/v1/share-card/render-metrics",
