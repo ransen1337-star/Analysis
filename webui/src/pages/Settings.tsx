@@ -2,7 +2,7 @@ import { SelectionIndicator } from "../components/SelectionIndicator";
 import { usePageMotion } from "../app/motion";
 import { Modal } from "@heroui/react";
 import { beginRestart, RESTART_MOTION } from "../app/loading";
-import { useEffect, useRef, useState, type CSSProperties } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useBlocker } from "react-router-dom";
 import Markdown from "react-markdown";
 import {
@@ -694,11 +694,11 @@ function Updates({ managed }: { managed: boolean }) {
     },
     [],
   );
-  async function check() {
+  async function check(refresh = false) {
     setChecking(true);
     setError("");
     try {
-      const data = await api("/updates/release");
+      const data = await api("/updates/release" + (refresh ? "?refresh=true" : ""));
       setRelease(data);
     } catch (e) {
       setError((e as Error).message);
@@ -734,6 +734,7 @@ function Updates({ managed }: { managed: boolean }) {
       "restart",
       "restore",
     ].includes(state.stage);
+  const upToDate = Boolean(version && release?.available && release.version?.replace(/^v/, "") === version.replace(/^v/, ""));
   useEffect(() => {
     if (!active) return;
     let timer: ReturnType<typeof setTimeout>;
@@ -852,7 +853,7 @@ function Updates({ managed }: { managed: boolean }) {
                 isIconOnly
                 aria-label={t("检查更新", "Check for updates")}
                 isDisabled={checking || active || submitting}
-                onPress={check}
+                onPress={() => check(true)}
               >
                 <RefreshCw size={16} className={checking ? "spin" : ""} />
               </Button>
@@ -871,7 +872,7 @@ function Updates({ managed }: { managed: boolean }) {
                 managed ||
                 !release?.available ||
                 active || submitting ||
-                release?.version?.replace(/^v/, "") === version
+                upToDate
               }
               onPress={() =>
                 operation(
@@ -883,8 +884,8 @@ function Updates({ managed }: { managed: boolean }) {
                 )
               }
             >
-              <Download size={16} />
-              {t("更新并重启", "Update & restart")}
+              {!upToDate && <Download size={16} />}
+              {upToDate ? t("已是最新版本", "You're up to date") : t("更新并重启", "Update & restart")}
             </Button>
             {release && !release.available && (
               <p className="font-note">
@@ -1012,34 +1013,23 @@ function localizedChangelog(source: string, language: string, version: string) {
 
 
 function UpdateJourney({state, t}: {state:any; t:(zh:string,en:string)=>string}) {
-  const stages = ["backup", "download", "dependencies", "verify", "restart"];
-  const current = stages.indexOf(state.stage);
-  const byteProgress = state.bytes_total > 0 ? Math.min(1, state.bytes_downloaded / state.bytes_total) : 0;
-  const ratio = state.stage === "download" && state.bytes_total > 0
-    ? (stages.indexOf("download") + byteProgress) / stages.length
-    : Math.max(0, current) / stages.length;
-  const [scroll, setScroll] = useState(0);
-  return <section className="update-journey" onScroll={event => setScroll(event.currentTarget.scrollTop)}
-    aria-label={t("更新进度", "Update progress")}>
-    <div className="update-journey-scene" style={{"--journey-scroll": `${scroll}px`, "--journey-progress": ratio} as CSSProperties}>
-      <div className="journey-grid" aria-hidden="true" />
-      <span className="journey-word journey-word-back" aria-hidden="true">CORTEX</span>
-      <span className="journey-word journey-word-front" aria-hidden="true">C</span>
-      <div className="journey-scan" aria-hidden="true" />
-      <div className="journey-copy">
-        <strong key={state.stage}>{stageNamesFor(state.stage, t)}</strong>
-        <div className="journey-track" role="progressbar" aria-label={t("更新阶段", "Update stages")}
-          aria-valuemin={0} aria-valuemax={stages.length} aria-valuenow={ratio * stages.length}
-          aria-valuetext={stageNamesFor(state.stage, t)}><i /></div>
-        <small>{state.stage === "dependencies"
-          ? state.dependency_count === 0 ? t("依赖版本一致 · 跳过安装", "Dependencies match · install skipped")
-            : t(`${state.dependency_count} 项新增或变化的依赖`, `${state.dependency_count} new or changed dependencies`)
-          : state.stage === "download" && state.bytes_total > 0
-            ? `${Math.round(byteProgress*100)}%`
-            : t(`第 ${Math.max(1,current+1)} 步，共 ${stages.length} 步`, `Step ${Math.max(1,current+1)} of ${stages.length}`)}</small>
-      </div>
-      <div className="journey-steps" aria-hidden="true">{stages.map((stage,index) =>
-        <span key={stage} className={index < current ? "done" : index === current ? "current" : ""}>{index+1}</span>)}</div>
+  const downloading = state.stage === "download" && state.bytes_total > 0;
+  const percent = downloading ? Math.min(100, Math.max(0, Math.round(state.bytes_downloaded / state.bytes_total * 100))) : 0;
+  const detail = state.stage === "dependencies" && typeof state.dependency_count === "number"
+    ? state.dependency_count === 0 ? t("依赖一致，跳过安装", "Dependencies match; installation skipped")
+      : t(`仅安装 ${state.dependency_count} 项变化的依赖`, `Installing ${state.dependency_count} changed dependencies`)
+    : "";
+  return <section className="update-journey" aria-label={t("更新进度", "Update progress")}>
+    <div className="journey-copy" role="status" aria-live="polite">
+      <LoaderCircle size={18} className="spin" aria-hidden="true" />
+      <strong key={state.stage}>{stageNamesFor(state.stage, t)}</strong>
+      {downloading && <span className="journey-detail">{percent}%</span>}
+      {detail && <span className="journey-detail">{detail}</span>}
+    </div>
+    <div className={"journey-track" + (downloading ? "" : " indeterminate")}
+      role="progressbar" aria-label={stageNamesFor(state.stage, t)}
+      aria-valuemin={0} aria-valuemax={100} aria-valuenow={downloading ? percent : undefined}>
+      <i style={downloading ? {width: `${percent}%`} : undefined} />
     </div>
   </section>;
 }

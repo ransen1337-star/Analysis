@@ -14,7 +14,7 @@
 
 **Keywords:** `bilibili api` · `douyin api` · `video analysis api` · `video parser` · `fastapi` · `share card generator`
 
-**Version:** `1.2.1`
+**Version:** `1.2.2`
 
 </div>
 

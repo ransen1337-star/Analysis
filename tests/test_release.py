@@ -1,6 +1,7 @@
 import unittest
 import hashlib
 import json
+import os
 from pathlib import Path
 import tempfile
 
@@ -68,9 +69,23 @@ class DependencyBootstrapTests(unittest.TestCase):
         with patch('main.core.dependencies.subprocess.run') as run:
             run.return_value.returncode = 1
             run.return_value.stderr = 'certificate verify failed'
-            with self.assertRaisesRegex(RuntimeError, '所选依赖源'):
+            with self.assertRaisesRegex(RuntimeError, 'TLS 证书校验失败'):
                 install_locked_dependencies('/python', Path('/release/requirements.lock'), {'PIP_CERT':'/custom/ca.pem'})
             self.assertNotIn('--cert', run.call_args.args[0])
+
+    def test_ignores_global_pip_mirror_and_uses_selected_index(self):
+        with patch('main.core.dependencies.subprocess.run') as run:
+            run.return_value.returncode = 0
+            install_locked_dependencies('/python', Path('/release/requirements.lock'),
+                                        {'PIP_INDEX_URL':'https://untrusted.invalid/simple',
+                                         'PIP_EXTRA_INDEX_URL':'https://extra.invalid/simple'},
+                                        index_url='https://pypi.org/simple')
+            command, options = run.call_args.args[0], run.call_args.kwargs
+            self.assertIn('--index-url', command)
+            self.assertEqual(command[command.index('--index-url') + 1], 'https://pypi.org/simple')
+            self.assertEqual(options['env']['PIP_CONFIG_FILE'], os.devnull)
+            self.assertNotIn('PIP_INDEX_URL', options['env'])
+            self.assertNotIn('PIP_EXTRA_INDEX_URL', options['env'])
 
 
 class ConditionalDependencyInstallTests(unittest.TestCase):

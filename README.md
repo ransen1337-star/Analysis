@@ -18,7 +18,7 @@
   <img src="https://img.shields.io/badge/FastAPI-API-009688?logo=fastapi&logoColor=white" alt="FastAPI">
   <img src="https://img.shields.io/badge/Pydantic-v2-E92063" alt="Pydantic">
   <img src="https://img.shields.io/badge/Output-JSON%20%2B%20SVG%2FPNG-2563EB" alt="Output">
-  <img src="https://img.shields.io/badge/Version-1.2.1-111827" alt="Version 1.2.1">
+  <img src="https://img.shields.io/badge/Version-1.2.2-111827" alt="Version 1.2.2">
 </p>
 
 **Keywords:** `Bilibili API` · `Douyin API` · `GitHub repository API` · `video analysis API` · `share card generator`

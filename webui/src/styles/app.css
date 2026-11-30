@@ -3231,47 +3231,35 @@ pre {
 
 
 
-/* Update motion: actual phase progress over layered, scroll-reactive depth. */
-.sidebar-bottom { display:flex; flex-direction:column; gap:8px; margin-top:auto; padding:18px 8px 4px; }
-.sidebar-github, .sidebar-stop { display:flex; min-height:42px; align-items:center; gap:12px; padding:0 12px; border-radius:11px; color:var(--muted); transition:background-color .2s ease,color .2s ease; }
-.sidebar-github:hover, .sidebar-stop:hover { background:var(--surface-secondary); color:var(--foreground); }
-.sidebar-stop { justify-content:flex-start; width:100%; }
-.update-journey { height:236px; overflow-y:auto; overscroll-behavior:contain; border:1px solid var(--border); border-radius:20px; background:#101c3a; scrollbar-width:thin; }
-.update-journey-scene { position:sticky; top:0; height:236px; min-height:236px; overflow:hidden; isolation:isolate; color:#f5f8ff; background:radial-gradient(ellipse at 76% 46%,#2456ad77,transparent 44%),linear-gradient(125deg,#111b38,#101b33 52%,#17294a); }
-.update-journey::after { content:""; display:block; height:110px; background:linear-gradient(180deg,#182747,#101b33); }
-.journey-grid { position:absolute; z-index:-1; inset:-50%; opacity:.28; background-image:linear-gradient(#a9c3ff1a 1px,transparent 1px),linear-gradient(90deg,#a9c3ff1a 1px,transparent 1px); background-size:46px 46px; transform:perspective(320px) rotateX(56deg) translate3d(0,calc(var(--journey-scroll)*-.22),0); }
-.journey-word { position:absolute; right:7%; top:22%; font-weight:850; line-height:1; letter-spacing:-.09em; user-select:none; pointer-events:none; }
-.journey-word-back { font-size:clamp(90px,16vw,188px); color:#a8c1ff0d; transform:translate3d(calc(var(--journey-scroll)*-.1),calc(var(--journey-scroll)*-.34),-30px); }
-.journey-word-front { top:29%; right:23%; font-size:clamp(110px,18vw,210px); color:#739dff24; transform:translate3d(0,calc(var(--journey-scroll)*-.55),0); }
-.journey-scan { position:absolute; top:-30%; bottom:-30%; left:calc(12% + var(--journey-progress)*76%); width:1px; background:linear-gradient(transparent,#93b7ff9c,transparent); box-shadow:0 0 38px 10px #6d99ff32; transition:left .7s cubic-bezier(.2,.8,.2,1); }
-.journey-copy { position:absolute; top:30px; left:clamp(22px,4vw,48px); z-index:2; display:grid; gap:10px; width:min(52%,440px); }
-.journey-copy strong { font-size:clamp(20px,2vw,28px); line-height:1.2; animation:stop-fade-in .25s ease both; }
-.journey-copy small { color:#c1cee5; font-size:14px; }
-.journey-track { height:4px; margin-top:5px; overflow:hidden; border-radius:9px; background:#ffffff2a; }
-.journey-track i { display:block; width:calc(var(--journey-progress)*100%); height:100%; border-radius:inherit; background:linear-gradient(90deg,#76b9ff,#d9e8ff); box-shadow:0 0 14px #84b9ff; transition:width .5s ease; }
-.journey-steps { position:absolute; right:clamp(18px,4vw,42px); bottom:24px; z-index:2; display:flex; gap:8px; }
-.journey-steps span { display:grid; width:25px; height:25px; place-items:center; border:1px solid #ffffff38; border-radius:50%; color:#aab7d1; font-size:12px; transition:background-color .25s,color .25s,transform .25s; }
-.journey-steps span.done { border-color:#8fc6ff; background:#8fc6ff; color:#11203e; }
-.journey-steps span.current { border-color:#c5dcff; color:white; transform:scale(1.12); box-shadow:0 0 18px #8ab9ff76; }
+/* Compact service actions and update feedback. */
+.sidebar-bottom { display:flex; flex-direction:row; justify-content:center; gap:12px; margin-top:auto; padding:18px 0 4px; }
+.sidebar-github, .sidebar-stop { display:inline-flex; flex:none; width:42px; min-width:42px; height:42px; min-height:42px; align-items:center; justify-content:center; padding:0; border-radius:12px; color:var(--danger,#dc3545); background:transparent; transition:background-color .2s ease,color .2s ease; }
+.sidebar-github:hover, .sidebar-stop:hover { color:var(--danger,#dc3545); background:color-mix(in srgb,var(--danger,#dc3545) 10%,transparent); }
+.sidebar-github:focus-visible { outline:2px solid var(--danger,#dc3545); outline-offset:3px; }
+.update-journey { padding:18px 20px; border:1px solid var(--border); border-radius:16px; background:var(--surface); animation:stop-fade-in .25s ease both; }
+.journey-copy { display:flex; align-items:center; flex-wrap:wrap; gap:10px; }
+.journey-copy > svg { flex:none; color:var(--muted); }
+.journey-copy strong { font-size:16px; font-weight:600; animation:stop-fade-in .2s ease both; }
+.journey-detail { margin-inline-start:auto; color:var(--muted); font-size:14px; font-variant-numeric:tabular-nums; }
+.journey-track { height:3px; margin-top:14px; overflow:hidden; border-radius:9px; background:var(--border); }
+.journey-track i { display:block; height:100%; border-radius:inherit; background:var(--foreground); transition:width .3s ease; }
+.journey-track.indeterminate i { width:32%; animation:journey-progress 1.5s ease-in-out infinite; }
+@keyframes journey-progress { from { transform:translateX(-110%); } to { transform:translateX(420%); } }
 .service-stop-screen { position:fixed; inset:0; z-index:130; display:grid; align-content:center; justify-items:center; gap:12px; padding:24px; color:#172033; background:#f8faff; text-align:center; animation:stop-fade-in .35s ease-out both; }
 .service-stop-screen svg { color:#4777cc; }
 .service-stop-screen h1 { margin:0; font-size:clamp(26px,4vw,38px); }
 .service-stop-screen p { margin:0; color:#5b6575; font-size:16px; }
 @keyframes stop-fade-in { from { opacity:0; transform:translateY(10px) } to { opacity:1; transform:translateY(0) } }
-@media (max-width:980px) {
-  .sidebar-bottom { display:flex; align-items:center; padding:18px 0 4px; }
-  .sidebar-github, .sidebar-stop { justify-content:center; width:44px; padding:0; }
-  .sidebar-github span, .sidebar-stop span { display:none; }
+@media (min-width:701px) and (max-width:980px) {
+  .sidebar-bottom { flex-direction:column; align-items:center; }
 }
 @media (max-width:700px) {
   .sidebar-bottom { display:none; }
-  .update-journey { height:220px; }
-  .update-journey-scene { height:220px; min-height:220px; }
-  .journey-copy { width:66%; }
-  .journey-word-back { right:-13%; }
+  .journey-detail { width:100%; margin-inline-start:28px; }
 }
 @media (prefers-reduced-motion:reduce) {
-  .journey-scan, .journey-track i, .journey-steps span, .service-stop-screen { transition:none; animation:none; }
+  .update-journey, .journey-copy strong, .journey-track i, .service-stop-screen { transition:none; animation:none; }
+  .journey-track.indeterminate i { width:100%; opacity:.35; }
 }
 
 .brand-transition { overflow:hidden; background:radial-gradient(ellipse at 50% 44%,#edf3ff 0%,#fff 52%); }

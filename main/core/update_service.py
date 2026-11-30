@@ -40,7 +40,10 @@ def get_update_state():
 def write_update_state(stage, message, **extra):
     atomic_json(UPDATE_STATE_PATH, {'stage':stage,'message':message,'updated_at':datetime.now(UTC).isoformat(), **extra})
 
-def latest_release():
+def latest_release(*, refresh=False):
+    if refresh:
+        with _RELEASE_CACHE.lock:
+            _RELEASE_CACHE.values.pop('latest', None)
     def fetch():
         from main.services.utils import create_http_client
         headers = {'Accept':'application/vnd.github+json'}

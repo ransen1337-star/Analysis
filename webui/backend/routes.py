@@ -384,9 +384,9 @@ def register_console_routes(app, *, services):
         return updates.get_update_state()
 
     @router.get('/updates/release')
-    def release():
+    def release(refresh: bool = False):
         try:
-            return updates.latest_release()
+            return updates.latest_release(refresh=refresh)
         except Exception as error:
             raise HTTPException(502,'Unable to check official releases') from error
 

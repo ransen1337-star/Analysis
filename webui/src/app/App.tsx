@@ -146,11 +146,11 @@ function Shell() {
         <div className="sidebar-bottom">
           <a className="sidebar-github" href="https://github.com/ransen1337-star/Cortex"
             target="_blank" rel="noreferrer" aria-label="Cortex on GitHub" title="GitHub">
-            <Github size={19} /><span>GitHub</span>
+            <Github size={20} />
           </a>
-          {session?.authenticated && <Button variant="tertiary" size="sm" className="sidebar-stop"
+          {session?.authenticated && <Button variant="tertiary" size="sm" isIconOnly className="sidebar-stop"
             aria-label={t("停止服务", "Stop service")}
-            onPress={() => setStopPrompt(true)}><Power size={17}/><span>{t("停止服务", "Stop service")}</span></Button>}
+            onPress={() => setStopPrompt(true)}><Power size={20}/></Button>}
         </div>
       </aside>
       <div

@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 from pathlib import Path
 import platform
 import re
@@ -58,8 +59,8 @@ def install_locked_dependencies(python: str, requirements: Path, environment: di
     command = [python, '-m', 'pip', 'install', '--disable-pip-version-check', '--no-deps']
     if wheelhouse:
         command.extend(['--no-index', '--find-links', str(wheelhouse)])
-    elif index_url:
-        command.extend(['--index-url', index_url])
+    else:
+        command.extend(['--index-url', index_url or 'https://pypi.org/simple'])
     configured_ca = any(environment.get(name) for name in ('PIP_CERT', 'REQUESTS_CA_BUNDLE', 'CURL_CA_BUNDLE'))
     if not configured_ca:
         try:
@@ -70,9 +71,18 @@ def install_locked_dependencies(python: str, requirements: Path, environment: di
         if ca_bundle.is_file():
             command.extend(['--cert', str(ca_bundle)])
     command.extend(['-r', str(requirements)])
-    result = subprocess.run(command, env=environment, capture_output=True, text=True, timeout=600)
+    pip_environment = dict(environment)
+    for name in ('PIP_INDEX_URL', 'PIP_EXTRA_INDEX_URL', 'PIP_TRUSTED_HOST', 'PIP_FIND_LINKS', 'PIP_NO_INDEX'):
+        pip_environment.pop(name, None)
+    pip_environment['PIP_CONFIG_FILE'] = os.devnull
+    result = subprocess.run(command, env=pip_environment, capture_output=True, text=True, timeout=600)
     if result.returncode:
-        raise RuntimeError('依赖安装失败，请检查所选依赖源、TLS 证书和网络；当前版本未受影响。')
+        details = '\n'.join((result.stderr or '').splitlines()).lower()
+        if 'certificate verify failed' in details or 'sslerror' in details:
+            raise RuntimeError('依赖源的 TLS 证书校验失败，请检查证书设置或更换 HTTPS pip 源；当前版本未受影响。')
+        if 'no matching distribution found' in details or 'could not find a version' in details:
+            raise RuntimeError('所选 pip 源没有锁定依赖的可用版本，请更换 HTTPS pip 源；当前版本未受影响。')
+        raise RuntimeError('依赖安装失败，请检查所选 HTTPS pip 源和网络；当前版本未受影响。')
 
 
 def prepare_environment(destination: Path, requirements: Path, environment: dict[str, str],

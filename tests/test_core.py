@@ -51,6 +51,12 @@ class CoreTests(unittest.TestCase):
         self.assertEqual(self.client.get('/console/editor').status_code,200)
         self.assertEqual(self.client.get('/console/missing.js').status_code,404)
 
+    def test_manual_release_check_bypasses_release_cache(self):
+        with patch.object(update_service, 'latest_release', return_value={'available':True,'version':'v1.2.1'}) as latest:
+            response = self.client.get('/api/v1/console/updates/release?refresh=true')
+        self.assertEqual(response.status_code, 200)
+        latest.assert_called_once_with(refresh=True)
+
     def test_renderer_stress_console_api(self):
         status = self.client.get('/api/v1/console/renderer-stress')
         self.assertEqual(status.status_code,200)

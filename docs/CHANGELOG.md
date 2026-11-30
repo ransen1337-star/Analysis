@@ -2,6 +2,30 @@
 
 All notable changes to Cortex are documented in this file.
 
+## 1.2.2
+
+### 简体中文
+
+发布日期：2026-12-01
+
+#### 修复
+
+- 修复系统级 pip 镜像配置覆盖应用所选依赖源，导致证书校验失败、无法安装更新的问题。
+- pip 安装现在只使用设置中选定的 HTTPS 软件源，并优先使用 Python 证书包；失败提示区分证书错误和缺少依赖版本，且明确说明当前版本不会被替换。
+- 手动检查正式版本时绕过短时缓存；版本已是最新时明确显示状态，避免误认为更新按钮失效。
+- 左侧栏仅保留红色 GitHub 与停止服务图标，更新进度简化为当前阶段和进度条。
+
+### English
+
+Release date: 2026-12-01
+
+#### Fixed
+
+- Fixed system-level pip mirror settings overriding the dependency source selected in Cortex and causing TLS failures during updates.
+- pip installation now uses only the HTTPS index selected in Settings and prefers Python's CA bundle. Errors distinguish certificate failures from unavailable locked packages and confirm that the active release remains untouched.
+- Manual release checks now bypass the short cache; an up-to-date installation is labeled clearly instead of appearing to have a broken update button.
+- Simplified the sidebar to red GitHub and stop-service icons, and reduced update progress to the active stage and progress bar.
+
 ## 1.2.1
 
 ### 简体中文
