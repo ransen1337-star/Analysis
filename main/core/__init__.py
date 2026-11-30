@@ -1,13 +1,10 @@
-from main.core.branding import PROJECT_AUTHOR
-from main.core.branding import PROJECT_DESCRIPTION
-from main.core.branding import PROJECT_NAME
-from main.core.branding import PROJECT_SIGNATURE
-from main.core.branding import PROJECT_TAGLINE
-from main.core.runtime import RuntimeUrls
-from main.core.runtime import build_runtime_urls
-from main.core.runtime import resolve_display_host
-from main.core.runtime import resolve_host
-from main.core.runtime import resolve_port
+from main.core import branding as _branding
+
+PROJECT_AUTHOR = _branding.PROJECT_AUTHOR
+PROJECT_DESCRIPTION = _branding.PROJECT_DESCRIPTION
+PROJECT_NAME = _branding.PROJECT_NAME
+PROJECT_SIGNATURE = _branding.PROJECT_SIGNATURE
+PROJECT_TAGLINE = _branding.PROJECT_TAGLINE
 
 __all__ = [
     "app",
@@ -34,4 +31,10 @@ def __getattr__(name: str):
         from main.api.app import create_app
 
         return create_app
+    if name in {"RuntimeUrls", "build_runtime_urls", "resolve_display_host", "resolve_host", "resolve_port"}:
+        from main.core import runtime
+
+        value = getattr(runtime, name)
+        globals()[name] = value
+        return value
     raise AttributeError(f"module 'main.core' has no attribute {name!r}")

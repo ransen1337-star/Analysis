@@ -265,6 +265,14 @@ class CoreTests(unittest.TestCase):
 
 
 class RefactorTests(unittest.TestCase):
+    def test_dependency_tools_import_without_application_packages(self):
+        script = 'import sys; import main.core.dependencies; assert "pydantic" not in sys.modules'
+        result = subprocess.run(
+            [sys.executable, "-S", "-c", script],
+            cwd=Path(__file__).resolve().parents[1], capture_output=True, text=True,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+
     def test_project_environment_file_and_shell_precedence(self):
         from main.config.environment import load_project_environment
         with tempfile.TemporaryDirectory() as directory:
