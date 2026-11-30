@@ -11,6 +11,7 @@ All notable changes to Cortex are documented in this file.
 #### 新增与改进
 
 - 更新页调整为清晰的版本操作与还原点双栏区，下方集中展示当前版本更新日志；小屏幕下自动切换为单列。
+- 设置页放开内容宽度，并将表单按屏幕宽度排成三列或两列；桌面常用分类可在首屏查看。
 - 更新日志随网站语言切换为简体中文或 English，避免同一页面混排两种语言。
 - 每周及手动构建 Linux、macOS、Windows 多平台 Python 3.12/3.13 离线依赖包，并按锁文件哈希发布依赖镜像。
 - 更新前比较当前环境与依赖锁文件；无变化时跳过环境创建和安装，有变化时仅安装新增或版本变化的锁定依赖。
@@ -32,6 +33,7 @@ Release date: 2026-12-01
 #### Added and improved
 
 - Reworked the update page into a clear two-column area for release actions and restore points, with the current release notes below; narrow screens switch to a single column.
+- Reclaimed settings page width and arranged fields in two or three columns by screen size, keeping common desktop categories visible without scrolling.
 - Release notes now follow the website language and display in Simplified Chinese or English without mixing both languages.
 - Added weekly and manual builds of offline Python 3.12/3.13 dependency packages for Linux, macOS, and Windows, published against the dependency lock hash.
 - The updater compares the active environment with the dependency lock first. It skips environment creation and installation when nothing changed, and installs only missing or changed locked packages otherwise.
