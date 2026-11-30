@@ -73,8 +73,11 @@ def render_share_card_svg(card_data: ShareCardData, asset_proxy_path: str | None
         f'<g data-layout-element="primary_{index}">{build_primary_metric(54 + index * 178, 506 + CONTENT_BLOCK_OFFSET_Y, metric)}</g>'
         for index, metric in enumerate(card_data.primary_metrics[:4])
     )
+    portrait = card_data.cover_layout == "portrait"
+    secondary_x = 1016 if portrait else 968
+    secondary_step = 76 if portrait else 82
     secondary_metric_nodes = "".join(
-        f'<g data-layout-element="secondary_{index}">{build_secondary_metric(968, 250 + index * 82, metric, SECONDARY_LABEL_FILL, SECONDARY_VALUE_FILL)}</g>'
+        f'<g data-layout-element="secondary_{index}">{build_secondary_metric(secondary_x, 250 + index * secondary_step, metric, SECONDARY_LABEL_FILL, SECONDARY_VALUE_FILL, max_label_units=10 if portrait else 12, value_size=30 if portrait else 38, value_baseline=34 if portrait else 38)}</g>'
         for index, metric in enumerate(card_data.secondary_metrics[:3])
     )
     sidebar_nodes = build_sidebar_nodes(card_data.sidebar, asset_uris) if card_data.sidebar else secondary_metric_nodes
@@ -246,14 +249,14 @@ def build_primary_metric(x: int, y: int, metric: ShareCardMetric) -> str:
 </g>"""
 
 
-def build_secondary_metric(x: int, y: int, metric: ShareCardMetric, label_fill: str, value_fill: str) -> str:
+def build_secondary_metric(x: int, y: int, metric: ShareCardMetric, label_fill: str, value_fill: str, *, max_label_units: int = 12, max_value_units: int = 8, value_size: int = 38, value_baseline: int = 38) -> str:
     label_node = ""
     if metric.label:
-        label_node = f'<text x="{x}" y="{y}" fill="{label_fill}" font-size="18" font-weight="700" font-family="{CARD_FONT_STACK}">{escape(truncate_text_units(metric.label, 12))}</text>'
-    safe_value = truncate_text_units(metric.value, 8)
+        label_node = f'<text x="{x}" y="{y}" fill="{label_fill}" font-size="18" font-weight="700" font-family="{CARD_FONT_STACK}">{escape(truncate_text_units(metric.label, max_label_units))}</text>'
+    safe_value = truncate_text_units(metric.value, max_value_units)
     return f"""<g>
 {label_node}
-<text x="{x}" y="{y + 38}" fill="{value_fill}" font-size="38" font-weight="800" font-family="{CARD_FONT_STACK}">{escape(safe_value)}</text>
+<text x="{x}" y="{y + value_baseline}" fill="{value_fill}" font-size="{value_size}" font-weight="800" font-family="{CARD_FONT_STACK}">{escape(safe_value)}</text>
 </g>"""
 
 

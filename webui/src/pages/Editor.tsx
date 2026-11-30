@@ -514,7 +514,7 @@ export default function Editor() {
             </span>
           </div>
           <div className="layout-canvas-area">
-            <div className="layout-canvas" data-tour="editor-canvas" ref={canvas} aria-busy={previewBusy}>
+            <div className="layout-canvas" data-platform={platform} data-tour="editor-canvas" ref={canvas} aria-busy={previewBusy}>
               <div
                 className="layout-svg"
                 dangerouslySetInnerHTML={{ __html: svg }}
@@ -532,6 +532,7 @@ export default function Editor() {
                       key={entry.id}
                       type="button"
                       className={`layout-handle ${selected === entry.id ? "is-selected" : ""}`}
+                      data-element={entry.id}
                       aria-label={t("移动", "Move") + " " + entry.label}
                       aria-pressed={selected === entry.id}
                       style={{

@@ -102,8 +102,15 @@ class ShareCardRenderMetrics:
 
     def snapshot(self) -> dict[str, object]:
         with self._lock:
+            try:
+                renderer_mode = resolve_share_card_renderer()
+                configuration_error = ""
+            except ShareCardRenderError as error:
+                renderer_mode = str(get_setting("renderer") or "auto").strip().lower()
+                configuration_error = error.message
             return {
-                "renderer_mode": resolve_share_card_renderer(),
+                "renderer_mode": renderer_mode,
+                "configuration_error": configuration_error,
                 "gpu_requested": requested_device(),
                 "last_execution": dict(LAST_EXECUTION),
                 "concurrency_limit": RENDER_CONCURRENCY,

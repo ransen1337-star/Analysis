@@ -104,6 +104,13 @@ const errorTranslations: Record<string, string> = {
   "Local mode requires a loopback listen address": "本机模式需要使用本机监听地址。",
   "Public mode requires an HTTPS public URL and trusted proxy": "公网模式需要 HTTPS 公开地址和可信代理。",
   "Proxy URL must use http, https or socks5 and include a host": "代理地址须使用 HTTP、HTTPS 或 SOCKS5，并填写主机名。",
+  "GPU testing requires Chromium": "GPU 压测需要选择 Chromium 渲染器。",
+  "LAN and public modes require a non-loopback listen address": "局域网或公网模式需要监听非回环地址，例如 0.0.0.0。",
+  "Public URL must contain only an HTTP(S) origin": "公开地址仅填写 HTTP(S) 协议、域名和端口，不包含路径或查询参数。",
+  "Public mode requires an administrator password": "启用公网模式前，请先设置管理员密码。",
+  "Invalid client address": "客户端地址无效。",
+  "Release file integrity check failed": "版本文件完整性校验失败，请重新下载更新。",
+  "Release file checksum manifest is missing": "版本缺少文件校验清单，请重新下载完整更新包。",
   "GPU execution requires the Chromium renderer": "GPU 执行需要使用 Chromium 渲染器。",
 };
 const errorFieldNames: Record<string, string> = {
@@ -111,9 +118,12 @@ const errorFieldNames: Record<string, string> = {
   trusted_proxies: "可信代理", http_proxy: "HTTP 代理", https_proxy: "HTTPS 代理",
   github_token: "GitHub Token", renderer: "渲染后端", device: "执行设备",
   font_family: "卡片字体", max_concurrency: "渲染并发", request_timeout: "请求超时",
+  password: "密码", name: "名称", url: "链接", requests: "请求次数", workers: "并发数",
+  render_timeout: "渲染超时", render_queue_timeout: "排队超时", requests_per_minute: "每分钟请求数",
 };
 export function localizeError(text: string) {
   if (errorLanguage !== "zh") return text;
+  if (/[\u3400-\u9fff]/u.test(text)) return text;
   if (errorTranslations[text]) return errorTranslations[text];
   if (text.startsWith("HTTP ")) return `请求失败（${text.slice(5)}），请稍后重试。`;
   const valueError = text.replace(/^Value error, /, "");
@@ -125,6 +135,9 @@ export function localizeError(text: string) {
     return `${errorFieldNames[field] || "设置项"}：${reason}。`;
   }
   if (text === "NetworkError when attempting to fetch resource.") return errorTranslations["Failed to fetch"];
+  if (text.startsWith("Elements outside canvas:")) return "部分元素超出画布，请移入画布或关闭边界限制后保存。";
+  if (text.startsWith("Unknown configuration fields:")) return "部分设置不受当前版本支持，请刷新页面后重试。";
+  if (/does not appear to be an IPv[46]|not a valid (netmask|IP)|has host bits set/.test(text)) return "监听地址或可信代理格式无效，请填写有效 IP 地址或 CIDR 网段。";
   return "操作未能完成，请检查输入或连接后重试。";
 }
 export async function call(path: string, options: RequestInit = {}) {
@@ -149,7 +162,17 @@ export async function call(path: string, options: RequestInit = {}) {
       : Array.isArray(detail)
         ? detail.map((item: any) => {
             const field = item.loc?.at(-1);
-            const reason = localizeError(item.msg || "");
+            const msg = String(item.msg || "");
+            const reason = item.type === "missing" ? "此项为必填项"
+              : item.type === "int_parsing" || item.type === "int_type" ? "请输入有效整数"
+              : item.type === "greater_than_equal" ? `请输入不小于 ${item.ctx?.ge} 的数值`
+              : item.type === "less_than_equal" ? `请输入不大于 ${item.ctx?.le} 的数值`
+              : item.type === "string_too_short" ? `至少输入 ${item.ctx?.min_length} 个字符`
+              : item.type === "string_too_long" ? `最多输入 ${item.ctx?.max_length} 个字符`
+              : item.type === "literal_error" ? "请选择有效选项"
+              : item.type === "bool_parsing" ? "请选择开启或关闭"
+              : item.type === "string_type" ? "请输入有效文本"
+              : localizeError(msg);
             if (errorLanguage !== "zh") return `${item.loc?.slice(1).join(".")}: ${item.msg}`;
             return `${errorFieldNames[field] || "设置项"}：${reason}`;
           }).join("\n")

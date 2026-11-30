@@ -118,7 +118,7 @@ def api_platform(request: Request) -> str:
         return segments[3]
     if request.url.path == '/api/v1/video-analysis':
         try:
-            from main.api.app import resolve_request_url_input
+            from main.api.routes import resolve_request_url_input
             host = (urlsplit(resolve_request_url_input(request,request.query_params.get('url',''))).hostname or '').lower()
             for platform, hosts in [('bilibili',('bilibili.com','b23.tv')),('douyin',('douyin.com','iesdouyin.com'))]:
                 if any(host == item or host.endswith('.'+item) for item in hosts):

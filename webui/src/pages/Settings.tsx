@@ -6,6 +6,7 @@ import { useEffect, useRef, useState } from "react";
 import { useBlocker } from "react-router-dom";
 import Markdown from "react-markdown";
 import {
+  BookOpen,
   Download,
   History,
   LoaderCircle,
@@ -16,25 +17,22 @@ import { useApp } from "../app/context";
 import { api } from "../lib/api";
 import { Button, Field, Choice, Toggle, ErrorBox, ConfirmDialog } from "../components/ui";
 const groups = [
+  ["service", "服务与访问", "Service & access"],
+  ["access", "API 与权限", "API & permissions"],
+  ["connection", "平台连接", "Platform connections"],
+  ["cache", "缓存", "Cache"],
   ["render", "渲染与输出", "Rendering & output"],
   ["performance", "性能", "Performance"],
   ["editor", "编辑辅助", "Editor"],
-  ["appearance", "外观", "Appearance"],
-  ["network", "网络", "Network"],
-  ["access", "访问控制", "Access"],
   ["updates", "更新", "Updates"],
+  ["help", "帮助", "Help"],
 ];
 const categoryGroups: Record<string, string[]> = {
   render: ["render", "output"],
-  network: ["service", "network", "connection", "cache"],
+  service: ["service", "network"],
   access: ["access", "api"],
-};
-const commonFields: Record<string, string[]> = {
-  render: ["renderer", "font_family", "default_mode", "default_preset"],
-  performance: ["device", "performance_profile", "max_concurrency"],
-  network: ["access_mode", "http_proxy", "https_proxy", "github_token"],
-  access: ["guest_test", "guest_editor", "guest_docs", "api_enabled"],
-  updates: [], appearance: [], editor: [],
+  connection: ["connection"],
+  cache: ["cache"],
 };
 const labels: Record<string, [string, string]> = {
   host: ["监听地址", "Listen address"],
@@ -103,10 +101,6 @@ const optionNames: Record<string, [string, string]> = {
 export default function Settings() {
   const {
     t,
-    lang,
-    setLang,
-    theme,
-    setTheme,
     preferences,
     setPreferences,
     refreshSession,
@@ -273,12 +267,9 @@ export default function Settings() {
   const keys = Object.keys(schema).filter(
     (key) =>
       (categoryGroups[section] || [section]).includes(schema[key].group) &&
-      !["gpu", "anonymous_api", "deployment_mode"].includes(key),
+      !["gpu", "anonymous_api", "deployment_mode", "theme", "language", "motion"].includes(key),
   );
-  const available = keys.filter(key => key !== "max_concurrency" ||
-    (changes.performance_profile ?? settings.performance_profile) === "custom");
-  const visible = available.filter(key => commonFields[section]?.includes(key));
-  const advanced = available.filter(key => !visible.includes(key));
+  const available = keys;
   const title = groups.find(([id]) => id === section)!;
   const renderField = (key: string) => {
                     const item = schema[key];
@@ -377,6 +368,17 @@ export default function Settings() {
                             {item.env}
                           </p>
                         )}
+                        {key === "max_concurrency" && disabled && !overridden && (
+                          <p className="field-hint">
+                            {t("选择“自定义”资源方案后可修改并发数。", "Choose the Custom resource profile to change concurrency.")}
+                          </p>
+                        )}
+                        {key === "device" &&
+                          ["resvg", "cairosvg"].includes(changes.renderer ?? settings.renderer) && (
+                          <p className="field-hint">
+                            {t("当前渲染后端不支持 GPU。要使用 GPU，请先选择自动或 Chromium。", "The current renderer does not support GPU. Choose Auto or Chromium to use GPU.")}
+                          </p>
+                        )}
                         {item.secret && settings[key + "_configured"] && (
                           <Toggle
                             label={t("清除已保存值", "Clear saved value")}
@@ -434,44 +436,22 @@ export default function Settings() {
 
             </div>
             {!runtime ? (
-              <p>{t("加载中", "Loading")}</p>
+              <div role={error ? "alert" : "status"} className="settings-load-state">
+                <p>{error || t("正在加载设置…", "Loading settings…")}</p>
+                {error && <Button variant="secondary" onPress={() => {
+                  setError("");
+                  load().catch((e) => setError(e.message));
+                }}>{t("重试加载", "Retry loading")}</Button>}
+              </div>
             ) : (
               <>
-                {section === "appearance" && (
-                  <div className="form-grid personal-settings">
-                    <Choice
-                      label={t("我的语言", "My language")}
-                      value={lang}
-                      onChange={setLang}
-                      options={[
-                        ["zh", "简体中文"],
-                        ["en", "English"],
-                      ]}
-                    />
-                    <Choice
-                      label={t("我的主题", "My theme")}
-                      value={theme}
-                      onChange={setTheme}
-                      options={["system", "light", "dark"].map((v) => [
-                        v,
-                        t(...optionNames[v]),
-                      ])}
-                    />
-                    <Toggle
-                      label={t("我的动效", "My motion")}
-                      value={preferences.motion}
-                      onChange={(v) => setPreferences({ motion: v })}
-                    />
-                    <Button
-                      variant="tertiary"
-                      onPress={() =>
-                        dispatchEvent(new Event("cortex:onboarding"))
-                      }
-                    >
-                      {t("重新观看介绍与教程", "Replay introduction & tour")}
-                    </Button>
+                {section === "help" && <div className="personal-settings">
+                  <div className="help-card">
+                    <span className="help-card-icon"><BookOpen size={20}/></span>
+                    <div><h3>{t("产品介绍与操作引导", "Product tour")}</h3><p>{t("按步骤了解主要功能。", "A short walkthrough of the main features.")}</p></div>
+                    <Button variant="secondary" onPress={() => dispatchEvent(new Event("cortex:onboarding"))}>{t("重新观看", "Replay")}</Button>
                   </div>
-                )}
+                </div>}
                 {section === "editor" && (
                   <div className="form-grid personal-settings">
                     <Toggle
@@ -501,41 +481,16 @@ export default function Settings() {
                     />
                   </div>
                 )}
-                <div className="form-grid">
-                  {visible.map(renderField)}
-
-                </div>
-                {!!advanced.length && (
-                  <details key={section} className="settings-advanced">
-                    <summary>{t(section === "appearance" || section === "editor" ? "新浏览器默认值" : "高级设置",
-                      section === "appearance" || section === "editor" ? "Defaults for new browsers" : "Advanced settings")}</summary>
-                    <div className="form-grid">{advanced.map(renderField)}</div>
-                  </details>
-                )}
-                {section === "network" && (
-                  <div className="row">
-                    <Button
-                      variant="tertiary"
-                      onPress={async () => {
-                        try {
-                          setBudget(await api("/github-budget"));
-                        } catch (e) {
-                          setError((e as Error).message);
-                        }
-                      }}
-                    >
-                      {t("查看 GitHub 配额", "GitHub budget")}
-                    </Button>
-                    {budget && (
-                      <span>
-                        {budget.remaining} / {budget.limit}
-                      </span>
-                    )}
-                  </div>
-                )}
+                <div className="form-grid">{available.map(renderField)}</div>
+                {section === "service" && <div className={`access-mode-note mode-${changes.access_mode ?? settings.access_mode}`} role="status">
+                  <strong>{t("当前访问范围", "Current access scope")}</strong>
+                  {(changes.access_mode ?? settings.access_mode) === "local" && <p>{t("仅允许本机访问。监听地址留空时使用回环地址，不适合局域网共享。", "Only this computer can connect. A blank listen address uses loopback; this mode is not for LAN sharing.")}</p>}
+                  {(changes.access_mode ?? settings.access_mode) === "lan" && <p>{t("同一私有网络中的设备可以访问。监听地址需使用 0.0.0.0 或局域网网卡地址，并建议设置管理员密码。", "Devices on private networks can connect. Bind to 0.0.0.0 or a LAN interface and set an administrator password.")}</p>}
+                  {(changes.access_mode ?? settings.access_mode) === "public" && <p>{t("公网模式要求 HTTPS 公开地址、可信反向代理和管理员密码。先在代理层启用 TLS，再填写代理 IP/CIDR。", "Public mode requires an HTTPS URL, trusted reverse proxy, and administrator password. Enable TLS at the proxy before entering its IP/CIDR.")}</p>}
+                </div>}
+                {section === "connection" && <div className="platform-budget-row"><Button variant="tertiary" onPress={async () => { try { setBudget(await api("/github-budget")); } catch (e) { setError((e as Error).message); } }}>{t("查看 GitHub 配额", "GitHub budget")}</Button>{budget && <span>{budget.remaining} / {budget.limit}</span>}</div>}
                 {section === "performance" && runtime.capabilities && (
-                  <details className="runtime-summary settings-advanced">
-                    <summary>{t("运行信息", "Runtime details")}</summary>
+                  <div className="runtime-summary">
                     <p>
                       {runtime.capabilities.platform} ·{" "}
                       {runtime.capabilities.architecture} ·{" "}
@@ -560,11 +515,11 @@ export default function Settings() {
                     {runtime.renderer.last_execution?.fallback_reason && (
                       <p>{runtime.renderer.last_execution.fallback_reason}</p>
                     )}
-                  </details>
+                  </div>
                 )}
                 {section === "access" && (
-                  <details className="settings-advanced">
-                    <summary>{t("修改管理员密码", "Change admin password")}</summary>
+                  <div className="settings-password-section">
+                    <h3>{t("修改管理员密码", "Change admin password")}</h3>
                     <div className="password-settings">
                     <Field
                       label={t(
@@ -595,7 +550,7 @@ export default function Settings() {
                       {t("更新密码", "Update password")}
                     </Button>
                     </div>
-                  </details>
+                  </div>
                 )}
               </>
             )}
@@ -609,11 +564,12 @@ export default function Settings() {
             />
           )}
           <div className="save-bar">
-            <span aria-live="polite">
+            <div className={`autosave-state ${saving ? "is-saving" : dirty ? "is-pending" : "is-saved"}`} aria-live="polite">
+              <i />
               {saving
                 ? t("正在自动保存", "Autosaving")
-                : t("自动保存", "Autosave")}
-            </span>
+                : dirty ? t("等待自动保存", "Autosave pending") : t("自动保存", "Autosaved")}
+            </div>
             <div className="row">
               {error && dirty && (
                 <Button variant="tertiary" isDisabled={saving} onPress={save}>
@@ -666,6 +622,7 @@ export default function Settings() {
                       "The connection will briefly close during restart.",
                     )}
               </p>
+              {restart && nextUrl && <div className="restart-address-note"><strong>{t("重启后访问地址", "Address after restart")}</strong><a href={nextUrl}>{nextUrl}</a></div>}
               <div className="row">
                 <Button
                   variant="tertiary"
@@ -720,12 +677,10 @@ function Updates({ managed }: { managed: boolean }) {
   const [version, setVersion] = useState("");
   const [changelog, setChangelog] = useState("");
   const [error, setError] = useState("");
-  const [view, setView] = useState("release");
-  const updateSurface = useRef<HTMLDivElement>(null);
-  usePageMotion(updateSurface, ["release", "restore", "changelog"].indexOf(view), view);
   const [restorePage, setRestorePage] = useState(0);
   const [checking, setChecking] = useState(false);
   const [started, setStarted] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
   const finishAnimation = useRef<(() => void) | null>(null);
   useEffect(
     () => () => {
@@ -824,8 +779,15 @@ function Updates({ managed }: { managed: boolean }) {
   const operation = (path: string, text: string) => setConfirmation({path, text});
   async function executeOperation(path: string) {
     setError("");
-    setState(await api(path, {}));
-    setStarted(true);
+    setSubmitting(true);
+    try {
+      setState(await api(path, {}));
+      setStarted(true);
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setSubmitting(false);
+    }
   }
   const stageNames: Record<string, string> = {
     idle: t("就绪", "Ready"),
@@ -852,31 +814,15 @@ function Updates({ managed }: { managed: boolean }) {
           )}
         </p>
       )}
-      <div className="row">
-        {[
-          ["release", t("正式版本", "Release")],
-          ["restore", t("还原点", "Restore points")],
-          ["changelog", t("更新日志", "Changelog")],
-        ].map(([key, label]) => (
-          <Button
-            key={key}
-            variant={view === key ? "secondary" : "tertiary"}
-            onPress={() => setView(key)}
-          >
-            {label}
-          </Button>
-        ))}
-      </div>
-      <div ref={updateSurface} className="form-stack">
-        {view === "release" && (
-          <section className="panel settings-panel">
+      <div className="form-stack">
+        <section className="panel settings-panel">
             <div className="section-heading">
               <h2>{t("正式版本", "Official releases")}</h2>
               <Button
                 variant="tertiary"
                 isIconOnly
                 aria-label={t("检查更新", "Check for updates")}
-                isDisabled={checking || active}
+                isDisabled={checking || active || submitting}
                 onPress={check}
               >
                 <RefreshCw size={16} className={checking ? "spin" : ""} />
@@ -895,7 +841,7 @@ function Updates({ managed }: { managed: boolean }) {
               isDisabled={
                 managed ||
                 !release?.available ||
-                active ||
+                active || submitting ||
                 release?.version?.replace(/^v/, "") === version
               }
               onPress={() =>
@@ -935,9 +881,7 @@ function Updates({ managed }: { managed: boolean }) {
             {state.stage === "failed" && <ErrorBox error={state.message} />}
             <ErrorBox error={error} />
           </section>
-        )}
-        {view === "restore" && (
-          <section className="panel settings-panel">
+        <section className="panel settings-panel">
             <h2>
               <History size={18} />
               {t("还原点", "Restore points")}
@@ -958,7 +902,7 @@ function Updates({ managed }: { managed: boolean }) {
                     <Button
                       variant="secondary"
                       size="sm"
-                      isDisabled={managed || active}
+                      isDisabled={managed || active || submitting}
                       onPress={() =>
                         operation(
                           "/restore/" + point.id + "?confirm=true",
@@ -996,8 +940,6 @@ function Updates({ managed }: { managed: boolean }) {
               </div>
             )}
           </section>
-        )}
-      {view === "changelog" && (
         <section className="panel changelog-panel">
           <div className="section-heading">
             <h2>{t("更新日志", "Changelog")}</h2>
@@ -1013,7 +955,6 @@ function Updates({ managed }: { managed: boolean }) {
             </Markdown>
           </div>
         </section>
-      )}
       </div>
     </div>
   );

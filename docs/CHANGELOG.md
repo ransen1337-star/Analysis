@@ -4,6 +4,41 @@ All notable changes to Cortex are documented in this file.
 
 ## Unreleased
 
+## 1.2.0
+
+发布日期：2026-12-01
+
+### 修复
+
+- 修复错误弹窗二次翻译导致中文错误原因被统一替换为“操作未能完成”的问题。
+- 补全设置、访问模式、GPU 压测与表单校验的中文提示，明确字段及有效范围。
+- 修复通用视频解析 API 在访问策略与统计识别阶段引用旧模块的问题。
+- 修复设置校验异常中异常对象无法序列化的问题。
+- 修复抖音默认卡片指标间距和编辑台默认布局显示问题。
+- 修复自动发布流程仅生成完整包、遗漏纯核心安装包的问题。
+
+### 改进
+
+- 压测改为固定请求次数，展示实时完成量、吞吐、延迟和 CPU／内存占用，重新组织测试报告。
+- 调用统计合并为实时面板，使用记录支持即时筛选，响应时间采用更易读的单位。
+- 设置页重新归类服务、网络、平台凭据、外观、渲染和性能选项，减少重复个人偏好控件。
+- 自动保存状态加入独立容器与过渡效果，重启地址和待生效信息统一进入提示区域。
+- 统一整理此前尚未正式发布的扩展化、配置集中管理、HeroUI、教程与更新恢复功能。
+
+### 文件完整性
+
+- 完整版与纯核心源码包的 release.json 均记录每个发布文件的 SHA-256。
+- 更新安装在激活前检查文件清单、文件是否存在及内容哈希；损坏的版本不会被激活。
+- 恢复快照记录文件哈希，并继续支持读取旧版未带逐文件清单的恢复点。
+- 可在解压后的发布目录执行 python -m main.core.integrity 手动校验全部发布文件；安装包整体 SHA-256 校验继续保留。
+
+### 验证范围
+
+- 本地验证覆盖前端构建、错误反馈回归、核心受影响路径和文件完整性校验。
+- 各显卡与跨系统组合仍以实际运行结果为准，不将未实测硬件标记为通过。
+
+### 此前未发布的功能
+
 - Server-owned platform layout schemes with draggable elements, protected defaults and immediate application to all card request entry points.
 - Explicit `[release]` pushes now validate the versioned changelog and publish both checked source bundles automatically.
 

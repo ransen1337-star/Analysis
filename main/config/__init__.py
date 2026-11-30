@@ -84,6 +84,8 @@ def validate_configuration(values):
         address = ipaddress.ip_address(host)
         if current['access_mode'] == 'local' and not address.is_loopback:
             raise ValueError('Local mode requires a loopback listen address')
+        if current['access_mode'] in {'lan', 'public'} and address.is_loopback:
+            raise ValueError('LAN and public modes require a non-loopback listen address')
     for proxy in current['trusted_proxies'].split(','):
         if proxy.strip():
             ipaddress.ip_network(proxy.strip(), strict=False)
@@ -94,6 +96,8 @@ def validate_configuration(values):
             raise ValueError('Public URL must contain only an HTTP(S) origin')
     if current['access_mode'] == 'public' and (not origin.startswith('https://') or not current['trusted_proxies']):
         raise ValueError('Public mode requires an HTTPS public URL and trusted proxy')
+    if current['access_mode'] == 'public' and not (values or {}).get('admin_password_hash', load_local_config().get('admin_password_hash')):
+        raise ValueError('Public mode requires an administrator password')
     for field in ('http_proxy','https_proxy'):
         if current[field] and (urlsplit(current[field]).scheme not in {'http','https','socks5'} or not urlsplit(current[field]).hostname):
             raise ValueError('Proxy URL must use http, https or socks5 and include a host')

@@ -24,6 +24,7 @@ output.mkdir(exist_ok=True)
 name = 'cortex-core.zip' if args.core else 'cortex-release.zip'
 bundle = output/name
 required = []
+hashes = {}
 with zipfile.ZipFile(bundle,'w',zipfile.ZIP_DEFLATED) as archive:
     for relative in roots:
         root = ROOT/relative
@@ -32,9 +33,12 @@ with zipfile.ZipFile(bundle,'w',zipfile.ZIP_DEFLATED) as archive:
                 continue
             if args.core and path.name.endswith('_bridge.py'):
                 continue
-            archive.write(path,path.relative_to(ROOT))
-            required.append(str(path.relative_to(ROOT)))
-    archive.writestr('release.json',json.dumps({'format':1,'version':PROJECT_VERSION,'python':'>=3.12','required_files':required}))
+            relative_path = str(path.relative_to(ROOT))
+            content = path.read_bytes()
+            archive.writestr(relative_path, content)
+            required.append(relative_path)
+            hashes[relative_path] = hashlib.sha256(content).hexdigest()
+    archive.writestr('release.json',json.dumps({'format':1,'version':PROJECT_VERSION,'python':'>=3.12','required_files':required,'sha256':hashes}))
 checksum = hashlib.sha256(bundle.read_bytes()).hexdigest()
 (output/(name+'.sha256')).write_text(f'{checksum}  {name}\n')
 print(f'Built Cortex {PROJECT_VERSION}: {name} ({bundle.stat().st_size:,} bytes)')

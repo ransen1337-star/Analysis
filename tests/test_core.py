@@ -51,6 +51,20 @@ class CoreTests(unittest.TestCase):
         self.assertEqual(self.client.get('/console/editor').status_code,200)
         self.assertEqual(self.client.get('/console/missing.js').status_code,404)
 
+    def test_renderer_stress_console_api(self):
+        status = self.client.get('/api/v1/console/renderer-stress')
+        self.assertEqual(status.status_code,200)
+        self.assertIn(status.json()['status'], {'idle','running','queued','complete','failed'})
+        report = self.client.get('/api/v1/console/renderer-stress/report')
+        self.assertEqual(report.status_code,200)
+        self.assertIn('markdown',report.json())
+        with patch('webui.backend.routes.renderer_stress.start',return_value={'status':'queued'}) as start:
+            response=self.client.post('/api/v1/console/renderer-stress',json={'requests':120,'workers':6,'renderer':'chromium','device':'gpu','preset':'quality'})
+            self.assertEqual(response.status_code,200)
+            start.assert_called_once_with({'requests':120,'workers':6,'renderer':'chromium','device':'gpu','preset':'quality'})
+        invalid=self.client.post('/api/v1/console/renderer-stress',json={'requests':120,'workers':6,'renderer':'cairosvg','device':'gpu','preset':'quality'})
+        self.assertEqual(invalid.status_code,422)
+
     def test_local_boundary_origin_and_host(self):
         self.assertEqual(self.client.get('/health',headers={'host':'evil.example'}).status_code,403)
         self.assertEqual(self.client.post('/api/v1/console/restart',headers={'origin':'https://evil.example'}).status_code,403)
@@ -65,6 +79,13 @@ class CoreTests(unittest.TestCase):
             self.assertEqual(local_config.get_setting('renderer'),'chromium')
             self.assertNotIn('CORTEX_SHARE_CARD_RENDERER',os.environ)
         self.assertEqual(self.client.put('/api/v1/console/settings',json={'max_concurrency':0}).status_code,422)
+
+    def test_video_platform_uses_current_route_module(self):
+        from starlette.requests import Request
+        request = Request({'type':'http', 'method':'GET', 'path':'/api/v1/video-analysis',
+                           'query_string':b'url=https%3A%2F%2Fwww.bilibili.com%2Fvideo%2FBV123',
+                           'headers':[], 'server':('localhost',80), 'scheme':'http'})
+        self.assertEqual(access.api_platform(request), 'bilibili')
 
     def test_remote_requires_bootstrap_and_public_https(self):
         self.assertEqual(self.client.put('/api/v1/console/settings',json={'access_mode':'lan'}).status_code,400)
@@ -198,6 +219,20 @@ class CoreTests(unittest.TestCase):
                 output=rasterizer.render_svg_to_png_bytes('<svg/>',rasterizer.SHARE_CARD_PNG_PRESETS['performance'])
                 self.assertEqual(output,png.getvalue())
                 self.assertEqual(rasterizer.LAST_EXECUTION['renderer'],'cairosvg')
+
+    def test_render_metrics_survive_incompatible_legacy_gpu_config(self):
+        from main.services.share_card import rasterizer
+        with patch.object(rasterizer,'get_setting',side_effect=lambda key: {'renderer':'cairosvg','device':'gpu'}.get(key)):
+            metrics = rasterizer.get_share_card_render_metrics()
+        self.assertEqual(metrics['renderer_mode'],'cairosvg')
+        self.assertEqual(metrics['configuration_error'],'GPU execution requires Chromium')
+
+    def test_console_state_survives_incompatible_legacy_gpu_config(self):
+        from main.services.share_card import rasterizer
+        with patch.object(rasterizer,'get_setting',side_effect=lambda key, default=None: {'renderer':'cairosvg','device':'gpu'}.get(key, default)):
+            response = self.client.get('/api/v1/console/state')
+        self.assertEqual(response.status_code,200)
+        self.assertEqual(response.json()['renderer']['configuration_error'],'GPU execution requires Chromium')
 
     def test_restore_activates_selected_release(self):
         with tempfile.TemporaryDirectory() as directory:

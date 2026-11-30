@@ -16,6 +16,7 @@ import {
   History,
   ChevronRight,
   FlaskConical,
+  Gauge,
   Globe2,
   LoaderCircle,
   LogIn,
@@ -39,6 +40,7 @@ import { useParallax } from "./parallax";
 const Workbench = lazy(() => import("../pages/Workbench"));
 const Editor = lazy(() => import("../pages/Editor"));
 const Settings = lazy(() => import("../pages/Settings"));
+const RendererStress = lazy(() => import("../pages/RendererStress"));
 const ApiManager = lazy(() => import("../pages/ApiManager"));
 const Activity = lazy(() => import("../pages/Activity"));
 const Docs = lazy(() => import("../pages/Docs"));
@@ -54,7 +56,7 @@ function Shell() {
   const location = useLocation();
   const pageSurface = useRef<HTMLElement>(null);
   const navigationSurface = useRef<HTMLElement>(null);
-  usePageMotion(pageSurface, ['/', '/editor', '/keys', '/activity', '/usage', '/settings', '/api'].indexOf(location.pathname), location.pathname);
+  usePageMotion(pageSurface, ['/', '/editor', '/keys', '/activity', '/usage', '/settings', '/api', '/renderer-stress'].indexOf(location.pathname), location.pathname);
   useParallax(location.pathname);
   useEffect(() => {
     document.title =
@@ -63,6 +65,7 @@ function Shell() {
         "/": t("测试台", "Workbench"),
         "/editor": t("编辑台", "Editor"),
         "/settings": t("设置", "Settings"),
+        "/renderer-stress": t("渲染压力", "Render stress"),
         "/keys": t("API 管理", "API management"),
         "/activity": t("调用统计", "Analytics"),
         "/usage": t("使用记录", "Usage history"),
@@ -78,6 +81,7 @@ function Shell() {
     ["/activity", t("调用统计", "Analytics"), ChartNoAxesCombined],
     ["/usage", t("使用记录", "Usage history"), History],
     ["/settings", t("设置", "Settings"), Settings2],
+    ["/renderer-stress", t("渲染压力", "Render stress"), Gauge],
     ["/api", t("API 文档", "API reference"), BookOpen],
   ] as const;
   const can = (feature: "test" | "editor" | "docs" | "admin") =>
@@ -252,6 +256,7 @@ function Shell() {
                   path="/settings"
                   element={can("admin") ? <Settings /> : locked}
                 />
+                <Route path="/renderer-stress" element={can("admin") ? <RendererStress /> : locked} />
                 <Route
                   path="/keys"
                   element={can("admin") ? <ApiManager /> : locked}

@@ -5,15 +5,11 @@ import {
   ChartNoAxesCombined,
   History,
   RefreshCw,
-  ChevronLeft,
   ChevronRight,
-  Filter,
   Hash,
   CircleCheck,
   Timer,
   ShieldAlert,
-  ChartColumn,
-  ChartArea,
 } from "lucide-react";
 import { useApp } from "../app/context";
 import { DataPager } from "../components/DataPager";
@@ -39,6 +35,9 @@ const defaults: Filters = {
   start: "",
   end: "",
 };
+const formatLatency = (value: number, locale: string) => value >= 1000
+  ? `${(value / 1000).toLocaleString(locale, { maximumFractionDigits: 2 })} s`
+  : `${value.toLocaleString(locale, { maximumFractionDigits: 1 })} ms`;
 function readFilters(): Filters {
   try {
     return {
@@ -54,9 +53,6 @@ export default function Activity({ records = false }: { records?: boolean }) {
   const navigate = useNavigate();
   const [filters, setFilters] = useState<Filters>(readFilters);
   const [applied, setApplied] = useState(filters);
-  const [expanded, setExpanded] = useState(false);
-  const [filtersOpen, setFiltersOpen] = useState(false);
-  const [chartMode, setChartMode] = useState<"area" | "bar">("area");
   const [pageSize, setPageSize] = useState(20);
   const [page, setPage] = useState(1);
   const [refresh, setRefresh] = useState(0);
@@ -119,13 +115,21 @@ export default function Activity({ records = false }: { records?: boolean }) {
       });
     return () => controller.abort();
   }, [applied, page, pageSize, refresh]);
-  function apply() {
-    setApplied({ ...filters });
-    setPage(1);
-    sessionStorage.setItem("cortex.usageFilters", JSON.stringify(filters));
-  }
   const change = (key: keyof Filters, value: string) =>
     setFilters((previous) => ({ ...previous, [key]: value }));
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setApplied({ ...filters });
+      setPage(1);
+      sessionStorage.setItem("cortex.usageFilters", JSON.stringify(filters));
+    }, 250);
+    return () => clearTimeout(timer);
+  }, [filters]);
+  useEffect(() => {
+    if (records) return;
+    const timer = setInterval(() => setRefresh((value) => value + 1), 5000);
+    return () => clearInterval(timer);
+  }, [records]);
   const options = (
     empty: string,
     values: [string, string][],
@@ -151,6 +155,8 @@ export default function Activity({ records = false }: { records?: boolean }) {
       : name === "Anonymous"
         ? t("未认证", "Unauthenticated")
         : name;
+  const [clock, setClock] = useState(() => Date.now());
+  useEffect(() => { const timer = setInterval(() => setClock(Date.now()), 1000); return () => clearInterval(timer); }, []);
   return (
     <div
       className={
@@ -165,16 +171,8 @@ export default function Activity({ records = false }: { records?: boolean }) {
           <h1>{title}</h1>
         </div>
         <div className="row">
-          {!records && (
-            <Button
-              variant="secondary"
-              onPress={() => setFiltersOpen((v) => !v)}
-              aria-expanded={filtersOpen}
-            >
-              <Filter size={14} />
-              {t("筛选", "Filters")}
-            </Button>
-          )}
+          {!records && <span className={`live-indicator ${loading ? "is-updating" : ""}`}><i/>{t("每 5 秒更新", "Live · 5s")}</span>}
+          {!records && data && <span className="analytics-range">{new Date(bounds[0] * 1000).toLocaleString(locale)} — {new Date(clock).toLocaleString(locale)}</span>}
           <Button
             variant="secondary"
             isDisabled={loading}
@@ -185,13 +183,7 @@ export default function Activity({ records = false }: { records?: boolean }) {
           </Button>
         </div>
       </div>
-      {(records || filtersOpen) && (
-        <section
-          className={
-            "panel filter-panel " +
-            (expanded || filters.range === "custom" ? "filters-expanded" : "")
-          }
-        >
+      <section className="panel filter-panel filters-expanded">
           <div className="filter-fields log-filter-fields">
             <div className="filter-item filter-primary">
               <Choice
@@ -288,14 +280,6 @@ export default function Activity({ records = false }: { records?: boolean }) {
             </div>
             <div className="row">
               <Button
-                className="more-filters"
-                variant="tertiary"
-                aria-expanded={expanded}
-                onPress={() => setExpanded((v) => !v)}
-              >
-                {expanded ? t("收起", "Less") : t("展开", "More")}
-              </Button>
-              <Button
                 variant="tertiary"
                 onPress={() => {
                   setFilters(defaults);
@@ -306,13 +290,9 @@ export default function Activity({ records = false }: { records?: boolean }) {
               >
                 {t("重置", "Reset")}
               </Button>
-              <Button isDisabled={loading} onPress={apply}>
-                {t("筛选", "Apply")}
-              </Button>
             </div>
           </div>
         </section>
-      )}
       <ErrorBox error={error} />
       {error && data && (
         <p className="field-hint" role="status">
@@ -334,17 +314,18 @@ export default function Activity({ records = false }: { records?: boolean }) {
           </div>
         ) : (
           <>
-            <div className="data-meta">
+      {records && <div className="data-meta">
               <span>
                 {new Date(bounds[0] * 1000).toLocaleString(locale)} —{" "}
-                {new Date(bounds[1] * 1000).toLocaleString(locale)}
+                {new Date(clock).toLocaleString(locale)}
               </span>
               <span>
                 {loading
                   ? t("更新中…", "Updating…")
                   : `${t("更新于", "Updated")} ${updated?.toLocaleTimeString(locale)}`}
               </span>
-            </div>
+            </div>}
+            {!records && <section className="panel analytics-dashboard">
             {!records && (
               <>
                 <div className="metric-grid">
@@ -362,11 +343,7 @@ export default function Activity({ records = false }: { records?: boolean }) {
                     ],
                     [
                       t("平均响应", "Average response"),
-                      summary.total
-                        ? Math.round(summary.average_ms).toLocaleString(
-                            locale,
-                          ) + " ms"
-                        : "—",
+                      summary.total ? formatLatency(summary.average_ms, locale) : "—",
                     ],
                     [
                       t("限流请求", "Rate limited"),
@@ -405,52 +382,14 @@ export default function Activity({ records = false }: { records?: boolean }) {
                   </span>
                   <span>
                     {t("平均响应", "Average response")}{" "}
-                    <strong>{Math.round(summary.average_ms)} ms</strong>
+                    <strong>{formatLatency(summary.average_ms, locale)}</strong>
                   </span>
-                  <Button
-                    variant="tertiary"
-                    size="sm"
-                    onPress={() => navigate("/usage")}
-                  >
-                    {t("使用记录", "Usage history")}
-                    <ChevronRight size={13} />
-                  </Button>
+
                 </div>
                 <div className="chart-grid">
                   <section className="panel chart-panel trend-panel">
                     <div className="section-heading">
                       <h2>{t("调用趋势", "Request trend")}</h2>
-                      <div className="chart-heading-actions">
-                        <span className="field-hint">
-                          {data.bucket_seconds === 3600
-                            ? t("按小时 · 次", "Hourly · requests")
-                            : t("按天 · 次", "Daily · requests")}
-                        </span>
-                        <div className="chart-mode-switch">
-                          <Button
-                            size="sm"
-                            variant={
-                              chartMode === "bar" ? "secondary" : "tertiary"
-                            }
-                            aria-pressed={chartMode === "bar"}
-                            onPress={() => setChartMode("bar")}
-                          >
-                            <ChartColumn size={13} />
-                            {t("柱状图", "Bar")}
-                          </Button>
-                          <Button
-                            size="sm"
-                            variant={
-                              chartMode === "area" ? "secondary" : "tertiary"
-                            }
-                            aria-pressed={chartMode === "area"}
-                            onPress={() => setChartMode("area")}
-                          >
-                            <ChartArea size={13} />
-                            {t("面积图", "Area")}
-                          </Button>
-                        </div>
-                      </div>
                     </div>
                     <Trend
                       points={data.trend}
@@ -458,7 +397,6 @@ export default function Activity({ records = false }: { records?: boolean }) {
                       bucket={data.bucket_seconds}
                       label={t("总调用", "Requests")}
                       locale={locale}
-                      mode={chartMode}
                     />
                   </section>
                   <section className="panel chart-panel">
@@ -581,6 +519,7 @@ export default function Activity({ records = false }: { records?: boolean }) {
                 </div>
               </>
             )}
+            </section>}
             {records && (
               <section className="history-panel">
                 <div className="section-heading">
@@ -685,10 +624,7 @@ export default function Activity({ records = false }: { records?: boolean }) {
                                 (row.status < 400 ? "" : "latency-error")
                               }
                             >
-                              {row.duration_ms.toLocaleString(locale, {
-                                maximumFractionDigits: 1,
-                              })}{" "}
-                              ms
+                              {formatLatency(row.duration_ms, locale)}
                             </span>
                           </td>
                         </tr>
@@ -726,14 +662,12 @@ function Trend({
   bucket,
   label,
   locale,
-  mode,
 }: {
   points: any[];
   bounds: [number, number];
   bucket: number;
   label: string;
   locale: string;
-  mode: "area" | "bar";
 }) {
   const slots: any[] = [];
   const values = new Map(points.map((point) => [point.at, point.total]));
@@ -777,8 +711,7 @@ function Trend({
           </text>
         </g>
       ))}
-      {mode === "area" ? (
-        <>
+      <>
           {" "}
           <polygon
             points={`38,150 ${line} 642,150`}
@@ -808,25 +741,6 @@ function Trend({
             </circle>
           ))}
         </>
-      ) : (
-        slots.map((point, i) => (
-          <rect
-            key={point.at}
-            x={x(i) - Math.min(14, 250 / slots.length)}
-            y={y(point.total)}
-            width={Math.min(28, 500 / slots.length)}
-            height={150 - y(point.total)}
-            fill="var(--accent)"
-            opacity="0.8"
-            rx="2"
-          >
-            <title>
-              {new Date(point.at * 1000).toLocaleString(locale)} · {point.total}{" "}
-              {label}
-            </title>
-          </rect>
-        ))
-      )}
       {[0, Math.floor(slots.length / 2), slots.length - 1].map(
         (i, j) =>
           slots[i] && (

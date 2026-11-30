@@ -16,6 +16,7 @@ from main.core.runtime import resolve_host, resolve_port
 from main.core import update_service as updates
 from main.services.card_document import CardDocument, CardStyle, make_document, render_document
 from main.services.share_card.rasterizer import get_share_card_render_metrics, ShareCardRenderError, resolve_share_card_browser_path
+from webui.backend import renderer_stress
 
 BOOT_CONFIGURATION = effective_config()
 
@@ -60,10 +61,20 @@ class ApiPolicy(BaseModel):
 class Password(BaseModel):
     password: str = Field(min_length=12,max_length=1024)
 
+class RendererStress(BaseModel):
+    requests: int = Field(default=100, ge=1, le=10000)
+    workers: int = Field(default=4, ge=1, le=64)
+    renderer: Literal['resvg','cairosvg','chromium'] = 'cairosvg'
+    device: Literal['cpu','gpu'] = 'cpu'
+    preset: Literal['performance','balanced','quality'] = 'balanced'
 
 def register_console_routes(app, *, services):
     bilibili_service, douyin_service, github_service = services.bilibili, services.douyin, services.github
     router = APIRouter(prefix='/api/v1/console',include_in_schema=False)
+
+    @router.get('/renderer-stress/report')
+    def renderer_stress_report():
+        return {'markdown': renderer_stress.latest_markdown()}
 
     @router.get('/auth/session')
     def session(request: Request):
@@ -103,6 +114,16 @@ def register_console_routes(app, *, services):
         return {'project':{'name':PROJECT_NAME,'version':PROJECT_VERSION},'renderer':get_share_card_render_metrics(),
                 'settings':safe_config_view(),'restart_fields':[key for key, value in effective_config().items() if METADATA[key]['restart'] and value != BOOT_CONFIGURATION[key]],'schema':configuration_schema(),'capabilities':__import__('main.services.share_card.hardware', fromlist=['capabilities']).capabilities(),'runtime':{'host':resolve_host(),'port':resolve_port()},
                 'update':updates.get_update_state(),'restore_points':updates.list_restore_points()}
+
+    @router.get('/renderer-stress')
+    def renderer_stress_state():
+        return renderer_stress.get_state()
+
+    @router.post('/renderer-stress')
+    def renderer_stress_start(payload: RendererStress):
+        if payload.device == 'gpu' and payload.renderer != 'chromium':
+            raise HTTPException(422, 'GPU testing requires Chromium')
+        return renderer_stress.start(payload.model_dump())
 
     @router.get('/github-budget')
     def budget():
@@ -291,7 +312,7 @@ def register_console_routes(app, *, services):
                 raise ValueError('Create an administrator password before enabling remote access')
             saved = save_local_config(values)
         except (ValueError, ValidationError) as error:
-            raise HTTPException(422 if isinstance(error, ValidationError) else 400, error.errors(include_input=False, include_url=False) if isinstance(error, ValidationError) else str(error)) from error
+            raise HTTPException(422 if isinstance(error, ValidationError) else 400, error.errors(include_input=False, include_url=False, include_context=False) if isinstance(error, ValidationError) else str(error)) from error
         after = effective_config()
         changed = [key for key in values if before.get(key) != after.get(key)]
         restart_fields = [key for key, value in after.items() if METADATA[key]['restart'] and value != BOOT_CONFIGURATION[key]]

@@ -79,14 +79,17 @@ def create_restore_point():
             from main.core.extensions import installed_extensions
             for extension in installed_extensions():
                 roots.extend(extension.release_files())
-            required = ["main/api/app.py"]
+            hashes = {}
             for relative in roots:
                 root = PROJECT_ROOT / relative
                 paths = root.rglob('*') if root.is_dir() else [root]
                 for path in paths:
                     if path.is_file() and '__pycache__' not in path.parts:
-                        archive.write(path, path.relative_to(PROJECT_ROOT))
-            archive.writestr('release.json', json.dumps({'format':1, 'version':PROJECT_VERSION, 'required_files': required + [str(path.relative_to(PROJECT_ROOT)) for relative in roots if relative != 'main' for path in [(PROJECT_ROOT/relative)] if path.is_file()]}))
+                        relative_path = str(path.relative_to(PROJECT_ROOT))
+                        content = path.read_bytes()
+                        archive.writestr(relative_path, content)
+                        hashes[relative_path] = hashlib.sha256(content).hexdigest()
+            archive.writestr('release.json', json.dumps({'format':1, 'version':PROJECT_VERSION, 'required_files': list(hashes), 'sha256': hashes}))
     atomic_json(destination/'metadata.json', metadata)
     return metadata
 
@@ -154,6 +157,8 @@ def extract_bundle(bundle: Path, destination: Path):
         path = Path(relative)
         if path.is_absolute() or '..' in path.parts or not (destination/path).is_file():
             raise ValueError('Incomplete release bundle')
+    from main.core.integrity import verify_release
+    verify_release(destination, require_hashes=False)
     from importlib.util import spec_from_file_location, module_from_spec
     for path in (destination/'main').glob('*_bridge.py'):
         spec = spec_from_file_location(path.stem, path)
@@ -185,6 +190,8 @@ def _perform_update():
         if not secrets.compare_digest(hashlib.sha256(bundle.read_bytes()).hexdigest(), expected):
             raise ValueError('Release checksum mismatch')
         manifest = extract_bundle(bundle,destination)
+        from main.core.integrity import verify_release
+        verify_release(destination)
         if manifest['version'].removeprefix('v') != release['version'].removeprefix('v'):
             raise ValueError('Release version mismatch')
         write_update_state('dependencies','Preparing isolated Python environment',operation='update')
