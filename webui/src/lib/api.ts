@@ -109,6 +109,7 @@ const errorTranslations: Record<string, string> = {
   "Public URL must contain only an HTTP(S) origin": "公开地址仅填写 HTTP(S) 协议、域名和端口，不包含路径或查询参数。",
   "Public mode requires an administrator password": "启用公网模式前，请先设置管理员密码。",
   "Invalid client address": "客户端地址无效。",
+  "Unable to install release dependencies. Check the package index, TLS certificates and network.": "依赖安装失败，请检查软件源、TLS 证书和网络连接。更新未应用，当前版本仍可继续使用。",
   "Release file integrity check failed": "版本文件完整性校验失败，请重新下载更新。",
   "Release file checksum manifest is missing": "版本缺少文件校验清单，请重新下载完整更新包。",
   "GPU execution requires the Chromium renderer": "GPU 执行需要使用 Chromium 渲染器。",

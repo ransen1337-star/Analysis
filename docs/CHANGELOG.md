@@ -4,6 +4,8 @@ All notable changes to Cortex are documented in this file.
 
 ## Unreleased
 
+- Release dependency installation now uses the active Python certificate bundle when no custom CA is configured, and reports actionable package-index/TLS failures.
+
 ## 1.2.0
 
 发布日期：2026-12-01

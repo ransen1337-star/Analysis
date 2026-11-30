@@ -5,6 +5,8 @@ from pathlib import Path
 import tempfile
 
 from main.core.integrity import verify_release
+from main.core.dependencies import install_locked_dependencies
+from unittest.mock import patch
 
 from scripts.prepare_release import release_notes, version_from_source
 
@@ -50,6 +52,24 @@ class FileIntegrityTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, 'manifest is missing'):
                 verify_release(root)
             self.assertEqual(verify_release(root, require_hashes=False)['version'], '1.2.0')
+
+
+class DependencyBootstrapTests(unittest.TestCase):
+    def test_uses_certifi_when_no_ca_override_is_configured(self):
+        with patch('main.core.dependencies.subprocess.run') as run:
+            run.return_value.returncode = 0
+            install_locked_dependencies('/python', Path('/release/requirements.lock'), {})
+            command = run.call_args.args[0]
+            self.assertIn('--cert', command)
+            self.assertEqual(command[-2:], ['-r', '/release/requirements.lock'])
+
+    def test_preserves_explicit_custom_ca_and_reports_install_failure(self):
+        with patch('main.core.dependencies.subprocess.run') as run:
+            run.return_value.returncode = 1
+            run.return_value.stderr = 'certificate verify failed'
+            with self.assertRaisesRegex(RuntimeError, 'TLS certificates'):
+                install_locked_dependencies('/python', Path('/release/requirements.lock'), {'PIP_CERT':'/custom/ca.pem'})
+            self.assertNotIn('--cert', run.call_args.args[0])
 
 
 if __name__ == "__main__":

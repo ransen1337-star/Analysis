@@ -202,7 +202,8 @@ def _perform_update():
             value = get_setting(field)
             if value:
                 pip_environment[CONFIG_ENV_MAP[field]] = str(value)
-        subprocess.run([python,'-m','pip','install','-r',str(destination/'main/requirements.lock')],env=pip_environment,check=True,timeout=600,capture_output=True)
+        from main.core.dependencies import install_locked_dependencies
+        install_locked_dependencies(python, destination/'main/requirements.lock', pip_environment)
         environment = dict(os.environ, **{STATE_DIR: str(LOCAL_STATE_DIR), PREFLIGHT: "1"})
         write_update_state('verify','Validating the release',operation='update')
         subprocess.run([python,'-c','from main.api.app import app; assert app.openapi()["paths"]; from main.services.share_card.rasterizer import render_share_card_image; assert render_share_card_image(\'<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630"/>\')[0]'],cwd=destination,env=environment,check=True,timeout=60,capture_output=True)
