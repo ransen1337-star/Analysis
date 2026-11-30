@@ -34,6 +34,7 @@ export function BrandLoader() {
   const [phase, setPhase] = useState("idle");
   const [position, setPosition] = useState<Position>(origin);
   const ring = useRef<SVGGElement>(null);
+  const overlay = useRef<HTMLDivElement>(null);
   const running = useRef(false);
   const activeRef = useRef(active);
   const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
@@ -176,8 +177,27 @@ export function BrandLoader() {
   );
   return (
     <div
+      ref={overlay}
       className="brand-transition"
       data-phase={phase}
+      onWheel={(event) => {
+        if (!preferences.motion || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+        const node = overlay.current;
+        if (!node) return;
+        const current = Number(node.dataset.depth || 0);
+        const depth = Math.max(-150, Math.min(150, current + event.deltaY * .42));
+        node.dataset.depth = String(depth);
+        node.style.setProperty("--restart-depth", `${depth}px`);
+      }}
+      onPointerMove={(event) => {
+        if (!preferences.motion || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+        const node = overlay.current;
+        if (!node) return;
+        const x = (event.clientX / innerWidth - .5) * 36;
+        const y = (event.clientY / innerHeight - .5) * 24;
+        node.style.setProperty("--restart-x", `${x}px`);
+        node.style.setProperty("--restart-y", `${y}px`);
+      }}
       aria-hidden={phase === "idle"}
       style={
         {
@@ -186,6 +206,12 @@ export function BrandLoader() {
         } as CSSProperties
       }
     >
+      <div className="brand-parallax-world" aria-hidden="true">
+        <span className="brand-depth-word">CORTEX</span>
+        <span className="brand-depth-orbit" />
+        <span className="brand-depth-orbit brand-depth-orbit-small" />
+        <span className="brand-depth-rule" />
+      </div>
       <div className="brand-loader-mark" style={position}>
         <svg viewBox="0 0 216.08 216.08" aria-hidden="true">
           <defs>
@@ -213,6 +239,10 @@ export function BrandLoader() {
             fill="#111827"
           />
         </svg>
+      </div>
+      <div className="brand-transition-caption" aria-hidden="true">
+        <strong>{t("正在重启服务", "Restarting Cortex")}</strong>
+        <span>{t("正在重新连接", "Reconnecting")}</span>
       </div>
       <span className="sr-only" role="status" aria-live="polite">
         {active ? t("正在加载", "Loading") : ""}

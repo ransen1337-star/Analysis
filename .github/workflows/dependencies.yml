@@ -13,7 +13,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
+        python: ['3.12', '3.13']
+        platform:
           - runner: ubuntu-latest
             target: linux-x64
           - runner: ubuntu-24.04-arm
@@ -26,21 +27,21 @@ jobs:
             target: windows-x64
           - runner: windows-11-arm
             target: windows-arm64
-    runs-on: ${{ matrix.runner }}
+    runs-on: ${{ matrix.platform.runner }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
-          python-version: '3.13'
+          python-version: ${{ matrix.python }}
       - name: Install certificate bundle helper
         run: python -m pip install certifi
-      - name: Download locked dependencies for this platform
-        run: python scripts/fetch_dependencies.py --output dist/dependency-wheelhouse
+      - name: Download locked dependencies
+        run: python scripts/fetch_dependencies.py --archive --output dist/dependency-wheelhouse
       - name: Verify offline installation
+        if: runner.os != 'Windows'
         run: |
           python -m venv .dependency-check
           .dependency-check/bin/python -m pip install --no-index --find-links dist/dependency-wheelhouse -r main/requirements.lock
-        if: runner.os != 'Windows'
       - name: Verify offline installation on Windows
         if: runner.os == 'Windows'
         shell: pwsh
@@ -49,7 +50,34 @@ jobs:
           .\.dependency-check\Scripts\python.exe -m pip install --no-index --find-links dist/dependency-wheelhouse -r main/requirements.lock
       - uses: actions/upload-artifact@v4
         with:
-          name: cortex-dependencies-${{ matrix.target }}-py313
-          path: dist/dependency-wheelhouse/
+          name: cortex-dependencies-${{ matrix.platform.target }}-py${{ matrix.python }}
+          path: |
+            dist/cortex-dependencies-*.zip
+            dist/cortex-dependencies-*.zip.sha256
           if-no-files-found: error
           retention-days: 30
+  publish:
+    needs: wheelhouse
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: cortex-dependencies-*
+          path: dist/dependency-packages
+          merge-multiple: false
+      - name: Publish dependency mirror
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          LOCK_HASH=$(python -c 'from pathlib import Path; import hashlib; print(hashlib.sha256(Path("main/requirements.lock").read_bytes().replace(b"\r\n",b"\n")).hexdigest())')
+          TAG="deps-$LOCK_HASH"
+          if ! gh release view "$TAG" >/dev/null 2>&1; then
+            gh release create "$TAG" --target "$GITHUB_SHA" --prerelease --title "Python dependencies $LOCK_HASH" --notes "Verified offline packages for the committed dependency lock. Download the package matching your OS, architecture and Python version."
+          fi
+          mapfile -t ASSETS < <(find dist/dependency-packages -type f \
+            \( -name 'cortex-dependencies-*.zip' -o -name 'cortex-dependencies-*.zip.sha256' \))
+          test "${#ASSETS[@]}" -gt 0
+          gh release upload "$TAG" "${ASSETS[@]}" --clobber

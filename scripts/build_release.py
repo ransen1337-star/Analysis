@@ -33,7 +33,7 @@ with zipfile.ZipFile(bundle,'w',zipfile.ZIP_DEFLATED) as archive:
                 continue
             if args.core and path.name.endswith('_bridge.py'):
                 continue
-            relative_path = str(path.relative_to(ROOT))
+            relative_path = path.relative_to(ROOT).as_posix()
             content = path.read_bytes()
             archive.writestr(relative_path, content)
             required.append(relative_path)

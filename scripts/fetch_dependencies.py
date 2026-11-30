@@ -9,13 +9,17 @@ from pathlib import Path
 import shutil
 import subprocess
 import sys
+import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+from main.core.dependencies import dependency_target, lock_digest
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--requirements', type=Path, default=ROOT / 'main/requirements.lock')
+    parser.add_argument('--archive', action='store_true')
     parser.add_argument('--output', type=Path, default=ROOT / 'dist/dependency-wheelhouse')
     args = parser.parse_args()
     requirements = args.requirements.resolve()
@@ -40,10 +44,19 @@ def main() -> None:
     manifest = {
         'python': f'{sys.version_info.major}.{sys.version_info.minor}',
         'platform': sys.platform,
+        'target': dependency_target(),
+        'lock_sha256': lock_digest(requirements),
         'requirements': str(requirements.relative_to(ROOT)) if requirements.is_relative_to(ROOT) else requirements.name,
         'sha256': {path.name: hashlib.sha256(path.read_bytes()).hexdigest() for path in files},
     }
     (output / 'wheelhouse-manifest.json').write_text(json.dumps(manifest, indent=2) + '\n', encoding='utf-8')
+    if args.archive:
+        name = f"cortex-dependencies-{dependency_target()}-py{sys.version_info.major}{sys.version_info.minor}.zip"
+        bundle = output.parent/name
+        with zipfile.ZipFile(bundle, 'w', zipfile.ZIP_DEFLATED) as archive:
+            for path in sorted(output.iterdir()):
+                archive.write(path, path.name)
+        (output.parent/(name+'.sha256')).write_text(hashlib.sha256(bundle.read_bytes()).hexdigest()+'  '+name+'\n', encoding='utf-8')
     print(f"Downloaded {len(files)} dependency wheels for Python {manifest['python']} ({manifest['platform']})")
 
 

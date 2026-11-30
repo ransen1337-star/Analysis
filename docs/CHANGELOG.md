@@ -4,7 +4,13 @@ All notable changes to Cortex are documented in this file.
 
 ## Unreleased
 
-- Release dependency installation now uses the active Python certificate bundle when no custom CA is configured, and reports actionable package-index/TLS failures.
+- 每周及手动构建各平台的 Python 离线依赖包，按锁文件哈希发布依赖镜像，并校验压缩包与每个 wheel 的 SHA-256。
+- 更新前比较当前环境与锁文件；依赖无变化时跳过安装，仅为新增或版本变化的依赖创建隔离环境，支持选择 GitHub 依赖包或 HTTPS pip 软件源。
+- 更新界面加入阶段进度、滚动视差与品牌重启动画；确认新服务启动后结束动画并刷新页面。
+- 左侧栏增加 GitHub 链接与需要确认的停止服务入口。
+- 修复 Windows 发布包及恢复快照的路径格式，保持文件完整性清单跨平台可用。
+- 修复多次更新后旧依赖元数据可能覆盖当前版本判断的问题，补齐依赖源、完整性和启动失败的中文提示。
+- 未配置自定义 CA 时复用当前 Python 的证书包，避免因证书路径缺失导致依赖安装失败。
 
 ## 1.2.0
 

@@ -1,8 +1,8 @@
 import { SelectionIndicator } from "../components/SelectionIndicator";
 import { usePageMotion } from "../app/motion";
 import { Modal } from "@heroui/react";
-import { beginRestart } from "../app/loading";
-import { useEffect, useRef, useState } from "react";
+import { beginRestart, RESTART_MOTION } from "../app/loading";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { useBlocker } from "react-router-dom";
 import Markdown from "react-markdown";
 import {
@@ -78,6 +78,8 @@ const labels: Record<string, [string, string]> = {
   update_cache_ttl: ["更新检查缓存时间（秒）", "Update check cache TTL (s)"],
   updates_enabled: ["允许内置更新", "Enable built-in updates"],
   version_source_url: ["版本信息地址", "Version source URL"],
+  dependency_source: ["依赖安装来源", "Dependency source"],
+  pip_index_url: ["pip 软件源", "pip package index"],
 };
 const optionNames: Record<string, [string, string]> = {
   auto: ["自动", "Auto"],
@@ -97,6 +99,8 @@ const optionNames: Record<string, [string, string]> = {
   dark: ["深色", "Dark"],
   zh: ["简体中文", "简体中文"],
   en: ["English", "English"],
+  github: ["GitHub 依赖包", "GitHub dependency mirror"],
+  pip: ["pip 软件源", "pip index"],
 };
 export default function Settings() {
   const {
@@ -267,9 +271,10 @@ export default function Settings() {
   const keys = Object.keys(schema).filter(
     (key) =>
       (categoryGroups[section] || [section]).includes(schema[key].group) &&
-      !["gpu", "anonymous_api", "deployment_mode", "theme", "language", "motion"].includes(key),
+      !["gpu", "anonymous_api", "deployment_mode", "theme", "language", "motion", "version_source_url", "update_cache_ttl"].includes(key),
   );
-  const available = keys;
+  const available = keys.filter((key) => key !== "pip_index_url" ||
+    (changes.dependency_source ?? settings?.dependency_source) === "pip");
   const title = groups.find(([id]) => id === section)!;
   const renderField = (key: string) => {
                     const item = schema[key];
@@ -681,6 +686,7 @@ function Updates({ managed }: { managed: boolean }) {
   const [checking, setChecking] = useState(false);
   const [started, setStarted] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const previousLaunch = useRef("");
   const finishAnimation = useRef<(() => void) | null>(null);
   useEffect(
     () => () => {
@@ -712,6 +718,10 @@ function Updates({ managed }: { managed: boolean }) {
     api("/updates/changelog")
       .then((data) => setChangelog(data.content))
       .catch(() => {});
+    fetch("/health", {cache: "no-store", signal: AbortSignal.timeout(3000)})
+      .then(response => response.json())
+      .then(value => { if (!previousLaunch.current) previousLaunch.current = value.launch_id || ""; })
+      .catch(() => {});
   }, []);
   const active =
     started ||
@@ -729,9 +739,25 @@ function Updates({ managed }: { managed: boolean }) {
     let timer: ReturnType<typeof setTimeout>;
     let stopped = false;
     let failures = 0;
+    async function reconnect() {
+      if (!previousLaunch.current) return false;
+      const health = await fetch("/health", {cache: "no-store", signal: AbortSignal.timeout(3000)})
+        .then(response => response.ok ? response.json() : null).catch(() => null);
+      if (stopped) return true;
+      if (!health?.launch_id || health.launch_id === previousLaunch.current) return false;
+      if (!finishAnimation.current) finishAnimation.current = beginRestart();
+      timer = setTimeout(() => {
+        finishAnimation.current?.();
+        finishAnimation.current = null;
+        timer = setTimeout(() => window.location.reload(), RESTART_MOTION.baseMs + 50);
+      }, RESTART_MOTION.minimumMs);
+      return true;
+    }
     async function poll() {
       try {
         const data = await api("/updates/status");
+        if (stopped) return;
+        if (data.stage === "success" && await reconnect()) return;
         if (stopped) return;
         setState(data);
         if (data.stage === "restart" && !finishAnimation.current)
@@ -753,6 +779,7 @@ function Updates({ managed }: { managed: boolean }) {
         }
       } catch {
         if (stopped) return;
+        if (await reconnect()) return;
         failures++;
         if (failures > 40) {
           finishAnimation.current?.();
@@ -781,6 +808,7 @@ function Updates({ managed }: { managed: boolean }) {
     setError("");
     setSubmitting(true);
     try {
+      previousLaunch.current = await fetch("/health", {cache:"no-store", signal:AbortSignal.timeout(3000)}).then(r => r.json()).then(v => v.launch_id).catch(() => "");
       setState(await api(path, {}));
       setStarted(true);
     } catch (e) {
@@ -794,7 +822,7 @@ function Updates({ managed }: { managed: boolean }) {
     queued: t("排队中", "Queued"),
     backup: t("创建还原点", "Creating restore point"),
     download: t("下载版本", "Downloading release"),
-    dependencies: t("安装依赖", "Installing dependencies"),
+    dependencies: t("处理依赖", "Preparing dependencies"),
     verify: t("验证版本", "Verifying release"),
     restart: t("重启中", "Restarting"),
     restore: t("恢复中", "Restoring"),
@@ -814,6 +842,7 @@ function Updates({ managed }: { managed: boolean }) {
           )}
         </p>
       )}
+      {active && <UpdateJourney state={state} t={t} />}
       <div className="form-stack">
         <section className="panel settings-panel">
             <div className="section-heading">
@@ -958,4 +987,49 @@ function Updates({ managed }: { managed: boolean }) {
       </div>
     </div>
   );
+}
+
+
+function UpdateJourney({state, t}: {state:any; t:(zh:string,en:string)=>string}) {
+  const stages = ["backup", "download", "dependencies", "verify", "restart"];
+  const current = stages.indexOf(state.stage);
+  const byteProgress = state.bytes_total > 0 ? Math.min(1, state.bytes_downloaded / state.bytes_total) : 0;
+  const ratio = state.stage === "download" && state.bytes_total > 0
+    ? (stages.indexOf("download") + byteProgress) / stages.length
+    : Math.max(0, current) / stages.length;
+  const [scroll, setScroll] = useState(0);
+  return <section className="update-journey" onScroll={event => setScroll(event.currentTarget.scrollTop)}
+    aria-label={t("更新进度", "Update progress")}>
+    <div className="update-journey-scene" style={{"--journey-scroll": `${scroll}px`, "--journey-progress": ratio} as CSSProperties}>
+      <div className="journey-grid" aria-hidden="true" />
+      <span className="journey-word journey-word-back" aria-hidden="true">CORTEX</span>
+      <span className="journey-word journey-word-front" aria-hidden="true">C</span>
+      <div className="journey-scan" aria-hidden="true" />
+      <div className="journey-copy">
+        <strong key={state.stage}>{stageNamesFor(state.stage, t)}</strong>
+        <div className="journey-track" role="progressbar" aria-label={t("更新阶段", "Update stages")}
+          aria-valuemin={0} aria-valuemax={stages.length} aria-valuenow={ratio * stages.length}
+          aria-valuetext={stageNamesFor(state.stage, t)}><i /></div>
+        <small>{state.stage === "dependencies"
+          ? state.dependency_count === 0 ? t("依赖版本一致 · 跳过安装", "Dependencies match · install skipped")
+            : t(`${state.dependency_count} 项新增或变化的依赖`, `${state.dependency_count} new or changed dependencies`)
+          : state.stage === "download" && state.bytes_total > 0
+            ? `${Math.round(byteProgress*100)}%`
+            : t(`第 ${Math.max(1,current+1)} 步，共 ${stages.length} 步`, `Step ${Math.max(1,current+1)} of ${stages.length}`)}</small>
+      </div>
+      <div className="journey-steps" aria-hidden="true">{stages.map((stage,index) =>
+        <span key={stage} className={index < current ? "done" : index === current ? "current" : ""}>{index+1}</span>)}</div>
+    </div>
+  </section>;
+}
+
+function stageNamesFor(stage:string,t:(zh:string,en:string)=>string) {
+  const labels:Record<string,[string,string]> = {
+    queued:["正在准备", "Preparing"], backup:["正在创建还原点", "Creating restore point"],
+    download:["正在下载版本", "Downloading release"], dependencies:["正在处理依赖", "Preparing dependencies"],
+    restore:["正在恢复版本", "Restoring release"],
+    verify:["正在验证文件与运行环境", "Verifying files and runtime"], restart:["正在重启并连接服务", "Restarting and reconnecting"],
+  };
+  const label=labels[stage]||["正在更新", "Updating"];
+  return t(...label);
 }

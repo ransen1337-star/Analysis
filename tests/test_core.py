@@ -80,6 +80,13 @@ class CoreTests(unittest.TestCase):
             self.assertNotIn('CORTEX_SHARE_CARD_RENDERER',os.environ)
         self.assertEqual(self.client.put('/api/v1/console/settings',json={'max_concurrency':0}).status_code,422)
 
+    def test_stop_service_route_queues_authenticated_stop(self):
+        with patch('webui.backend.routes.updates.request_stop', return_value={'stage':'stopping'}) as stop:
+            response=self.client.post('/api/v1/console/stop')
+            self.assertEqual(response.status_code,200)
+            self.assertEqual(response.json()['stage'],'stopping')
+            stop.assert_called_once_with()
+
     def test_video_platform_uses_current_route_module(self):
         from starlette.requests import Request
         request = Request({'type':'http', 'method':'GET', 'path':'/api/v1/video-analysis',

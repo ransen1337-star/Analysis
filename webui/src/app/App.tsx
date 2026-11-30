@@ -16,6 +16,7 @@ import {
   History,
   ChevronRight,
   FlaskConical,
+  Github,
   Gauge,
   Globe2,
   LoaderCircle,
@@ -23,13 +24,14 @@ import {
   LogOut,
   Monitor,
   Moon,
+  Power,
   Settings2,
   SlidersHorizontal,
   Sun,
 } from "lucide-react";
 import { api } from "../lib/api";
 import { useApp } from "./context";
-import { Button, Field } from "../components/ui";
+import { Button, Field, ConfirmDialog } from "../components/ui";
 import logoMark from "../../../main/assets/branding/cortex-mark.svg";
 import logoWord from "../../../main/assets/branding/cortex-logo.svg";
 import { SelectionIndicator } from "../components/SelectionIndicator";
@@ -53,6 +55,8 @@ function Shell() {
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [stopPrompt, setStopPrompt] = useState(false);
+  const [stopping, setStopping] = useState(false);
   const location = useLocation();
   const pageSurface = useRef<HTMLElement>(null);
   const navigationSurface = useRef<HTMLElement>(null);
@@ -102,6 +106,19 @@ function Shell() {
   );
   return (
     <div className="shell">
+      {stopPrompt && <ConfirmDialog title={t("停止 Cortex 服务", "Stop Cortex service")}
+        action={t("停止服务", "Stop service")} close={() => setStopPrompt(false)}
+        onConfirm={async () => {
+          setStopPrompt(false);
+          try { await api("/stop", {}); setStopping(true); }
+          catch (error) { message((error as Error).message, "error"); }
+        }}>
+        {t("服务停止后网页将断开。之后可重新运行 start.py 启动。", "The page will disconnect when the service stops. Run start.py to start it again.")}
+      </ConfirmDialog>}
+      {stopping && <div className="service-stop-screen" role="status" aria-live="polite">
+        <Power size={34}/><h1>{t("服务已停止", "Service stopped")}</h1>
+        <p>{t("可以关闭此页面。重新运行 start.py 即可启动 Cortex。", "You can close this page. Run start.py to start Cortex again.")}</p>
+      </div>}
       <a className="skip-link" href="#main">
         {t("跳到内容", "Skip to content")}
       </a>
@@ -126,11 +143,14 @@ function Shell() {
             </NavLink>
           ))}
         </nav>
-        <div className="sidebar-bottom" hidden>
-          <span className="small-brand">CORTEX</span>
-          <span className="subtle">
-            {t("链接 · 数据 · 卡片", "Links. Data. Cards.")}
-          </span>
+        <div className="sidebar-bottom">
+          <a className="sidebar-github" href="https://github.com/ransen1337-star/Cortex"
+            target="_blank" rel="noreferrer" aria-label="Cortex on GitHub" title="GitHub">
+            <Github size={19} /><span>GitHub</span>
+          </a>
+          {session?.authenticated && <Button variant="tertiary" size="sm" className="sidebar-stop"
+            aria-label={t("停止服务", "Stop service")}
+            onPress={() => setStopPrompt(true)}><Power size={17}/><span>{t("停止服务", "Stop service")}</span></Button>}
         </div>
       </aside>
       <div

@@ -26,6 +26,7 @@ ACTIVE_PATH = LOCAL_STATE_DIR / 'active-release.json'
 _UPDATE_LOCK = threading.Lock()
 _RELEASE_CACHE = TTLCache(ttl=get_setting("update_cache_ttl"), capacity=1)
 MAX_BUNDLE = 120 * 1024 * 1024
+MAX_DEPENDENCIES = 512 * 1024 * 1024
 
 def read_json(path: Path, default=None):
     try:
@@ -85,7 +86,7 @@ def create_restore_point():
                 paths = root.rglob('*') if root.is_dir() else [root]
                 for path in paths:
                     if path.is_file() and '__pycache__' not in path.parts:
-                        relative_path = str(path.relative_to(PROJECT_ROOT))
+                        relative_path = path.relative_to(PROJECT_ROOT).as_posix()
                         content = path.read_bytes()
                         archive.writestr(relative_path, content)
                         hashes[relative_path] = hashlib.sha256(content).hexdigest()
@@ -115,6 +116,13 @@ def request_restore(point_id):
 def request_restart():
     return _launch_worker(_perform_restart)
 
+def request_stop():
+    def stop():
+        write_update_state('stopped', 'Service stopped', operation='stop')
+        time.sleep(.5)
+        os._exit(0)
+    return _launch_worker(stop)
+
 def _restart():
     launcher = Path(os.environ.get(LAUNCHER, str(PROJECT_ROOT / "start.py")))
     bootstrap = os.environ.get(BOOTSTRAP_PYTHON, sys.executable)
@@ -125,7 +133,7 @@ def _restart():
         os._exit(75)
     os.execve(bootstrap,[bootstrap,str(launcher)],environment)
 
-def _download(url: str, destination: Path, limit: int):
+def _download(url: str, destination: Path, limit: int, *, progress: bool = False):
     expected = f'https://github.com/{OFFICIAL_REPOSITORY}/releases/download/'
     if not url.startswith(expected):
         raise ValueError('Release asset is not from the official repository')
@@ -134,12 +142,18 @@ def _download(url: str, destination: Path, limit: int):
         with client.stream('GET',url) as response:
             response.raise_for_status()
             count = 0
+            total = int(response.headers.get('content-length', 0))
+            reported = 0.0
             with destination.open('wb') as stream:
                 for chunk in response.iter_bytes():
                     count += len(chunk)
                     if count > limit:
                         raise ValueError('Release asset is too large')
                     stream.write(chunk)
+                    if progress and time.monotonic() - reported >= .2:
+                        reported = time.monotonic()
+                        write_update_state('download', 'Downloading official release', operation='update',
+                                           bytes_downloaded=count, bytes_total=total)
 
 def extract_bundle(bundle: Path, destination: Path):
     with zipfile.ZipFile(bundle) as archive:
@@ -184,7 +198,7 @@ def _perform_update():
         destination.mkdir(parents=True,mode=0o700)
         write_update_state('download','Downloading official release',operation='update',restore_point=restore['id'])
         bundle, checksum = destination/'bundle.zip', destination/'checksum.txt'
-        _download(release['bundle'], bundle, MAX_BUNDLE)
+        _download(release['bundle'], bundle, MAX_BUNDLE, progress=True)
         _download(release['checksum'], checksum, 1024)
         expected = checksum.read_text().split()[0]
         if not secrets.compare_digest(hashlib.sha256(bundle.read_bytes()).hexdigest(), expected):
@@ -194,20 +208,44 @@ def _perform_update():
         verify_release(destination)
         if manifest['version'].removeprefix('v') != release['version'].removeprefix('v'):
             raise ValueError('Release version mismatch')
-        write_update_state('dependencies','Preparing isolated Python environment',operation='update')
-        subprocess.run([sys.executable,'-m','venv',str(destination/'venv')],check=True,timeout=120,capture_output=True)
-        python = str(release_python(destination))
+        from main.core.dependencies import dependency_changes, dependency_target, extract_wheelhouse, prepare_environment, lock_digest
+        requirements = destination/'main/requirements.lock'
+        changed, inherited = dependency_changes(requirements)
+        write_update_state('dependencies', 'Checking dependency changes', operation='update',
+                           dependency_count=len(changed), dependencies_reused=not changed)
         pip_environment = dict(os.environ)
         for field in ('http_proxy', 'https_proxy', 'no_proxy'):
             value = get_setting(field)
             if value:
                 pip_environment[CONFIG_ENV_MAP[field]] = str(value)
-        from main.core.dependencies import install_locked_dependencies
-        install_locked_dependencies(python, destination/'main/requirements.lock', pip_environment)
+        wheelhouse = None
+        if changed and get_setting('dependency_source') == 'github':
+            lock_hash = lock_digest(requirements)
+            name = f"cortex-dependencies-{dependency_target()}-py{sys.version_info.major}{sys.version_info.minor}.zip"
+            from main.services.utils import create_http_client
+            with create_http_client(20) as client:
+                headers = {'Accept': 'application/vnd.github+json'}
+                if token := get_setting('github_token'):
+                    headers['Authorization'] = f'Bearer {token}'
+                response = client.get(f'https://api.github.com/repos/{OFFICIAL_REPOSITORY}/releases/tags/deps-{lock_hash}', headers=headers)
+                if response.status_code == 404:
+                    raise ValueError('Dependency package is not published yet; select pip or run the dependency action')
+                response.raise_for_status()
+                assets = {item['name']: item['browser_download_url'] for item in response.json().get('assets', [])}
+            if name not in assets or name+'.sha256' not in assets:
+                raise ValueError('No dependency package is available for this platform; select pip')
+            wheels, digest = destination/'dependencies.zip', destination/'dependencies.sha256'
+            _download(assets[name], wheels, MAX_DEPENDENCIES)
+            _download(assets[name+'.sha256'], digest, 1024)
+            if not secrets.compare_digest(hashlib.sha256(wheels.read_bytes()).hexdigest(), digest.read_text().split()[0]):
+                raise ValueError('Dependency package integrity check failed')
+            wheelhouse = extract_wheelhouse(wheels, destination/'wheelhouse', requirements)
+        python = prepare_environment(destination, requirements, pip_environment, changed, inherited,
+                                     wheelhouse=wheelhouse, index_url=get_setting('pip_index_url'))
         environment = dict(os.environ, **{STATE_DIR: str(LOCAL_STATE_DIR), PREFLIGHT: "1"})
         write_update_state('verify','Validating the release',operation='update')
         subprocess.run([python,'-c','from main.api.app import app; assert app.openapi()["paths"]; from main.services.share_card.rasterizer import render_share_card_image; assert render_share_card_image(\'<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630"/>\')[0]'],cwd=destination,env=environment,check=True,timeout=60,capture_output=True)
-        atomic_json(ACTIVE_PATH,{'root':str(destination),'version':manifest['version'],'previous':read_json(ACTIVE_PATH)})
+        atomic_json(ACTIVE_PATH,{'root':str(destination),'python':python,'version':manifest['version'],'previous':read_json(ACTIVE_PATH)})
         activated = True
         _restart()
     except Exception as error:

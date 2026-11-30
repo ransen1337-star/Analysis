@@ -101,6 +101,9 @@ def validate_configuration(values):
     for field in ('http_proxy','https_proxy'):
         if current[field] and (urlsplit(current[field]).scheme not in {'http','https','socks5'} or not urlsplit(current[field]).hostname):
             raise ValueError('Proxy URL must use http, https or socks5 and include a host')
+    index = urlsplit(current['pip_index_url'])
+    if index.scheme != 'https' or not index.hostname or index.username or index.password or index.query or index.fragment:
+        raise ValueError('pip source must be an HTTPS URL without credentials')
     if current['device'] == 'gpu' and current['renderer'] in {'resvg','cairosvg'}:
         raise ValueError('GPU execution requires the Chromium renderer')
     return current

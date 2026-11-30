@@ -140,6 +140,12 @@ class Configuration(BaseModel):
     deployment_mode: Literal["native", "container"] = setting(
         "native", "updates", env="CORTEX_DEPLOYMENT_MODE"
     )
+    dependency_source: Literal["github", "pip"] = setting(
+        "pip", "updates", env="CORTEX_DEPENDENCY_SOURCE", restart=False
+    )
+    pip_index_url: str = setting(
+        "https://pypi.org/simple", "updates", env="CORTEX_PIP_INDEX_URL", restart=False, max_length=2048
+    )
     update_cache_ttl: int = setting(
         300, "updates", env="CORTEX_UPDATE_CACHE_TTL", ge=0, le=86400
     )

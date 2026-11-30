@@ -402,6 +402,11 @@ def register_console_routes(app, *, services):
         except ValueError as error:
             raise HTTPException(400, str(error)) from error
 
+    @router.post('/stop')
+    def stop(request: Request):
+        access.require_admin(request)
+        return updates.request_stop()
+
     @router.post('/restart')
     def restart():
         return updates.request_restart()

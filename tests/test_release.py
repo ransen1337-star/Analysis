@@ -5,8 +5,8 @@ from pathlib import Path
 import tempfile
 
 from main.core.integrity import verify_release
-from main.core.dependencies import install_locked_dependencies
-from unittest.mock import patch
+from main.core.dependencies import dependency_changes, install_locked_dependencies, prepare_environment, requirement_versions, lock_digest
+from unittest.mock import patch, Mock
 
 from scripts.prepare_release import release_notes, version_from_source
 
@@ -68,9 +68,38 @@ class DependencyBootstrapTests(unittest.TestCase):
         with patch('main.core.dependencies.subprocess.run') as run:
             run.return_value.returncode = 1
             run.return_value.stderr = 'certificate verify failed'
-            with self.assertRaisesRegex(RuntimeError, 'TLS certificates'):
+            with self.assertRaisesRegex(RuntimeError, '所选依赖源'):
                 install_locked_dependencies('/python', Path('/release/requirements.lock'), {'PIP_CERT':'/custom/ca.pem'})
             self.assertNotIn('--cert', run.call_args.args[0])
+
+
+class ConditionalDependencyInstallTests(unittest.TestCase):
+    def test_prefers_active_package_over_inherited_older_version(self):
+        with tempfile.TemporaryDirectory() as directory:
+            requirements = Path(directory) / 'requirements.lock'
+            requirements.write_text('httpx==0.28.1\n', encoding='utf-8')
+            packages = [Mock(metadata={'Name': 'httpx'}, version='0.28.1'),
+                        Mock(metadata={'Name': 'httpx'}, version='0.27.0')]
+            with patch('importlib.metadata.distributions', return_value=packages):
+                self.assertEqual(dependency_changes(requirements)[0], [])
+
+    def test_exact_lock_parsing_and_skips_install_when_every_version_matches(self):
+        with tempfile.TemporaryDirectory() as directory:
+            requirements = Path(directory) / 'requirements.lock'
+            requirements.write_text('FastAPI==0.141.1\nhttpx==0.28.1\n', encoding='utf-8')
+            self.assertEqual(requirement_versions(requirements), {'fastapi':'0.141.1','httpx':'0.28.1'})
+            self.assertEqual(len(lock_digest(requirements)), 64)
+            with patch('main.core.dependencies.subprocess.run') as run:
+                python = prepare_environment(Path(directory), requirements, {}, [], [])
+                self.assertTrue(python)
+                run.assert_not_called()
+
+    def test_rejects_unpinned_dependencies(self):
+        with tempfile.TemporaryDirectory() as directory:
+            requirements = Path(directory) / 'requirements.lock'
+            requirements.write_text('fastapi>=1.0\n', encoding='utf-8')
+            with self.assertRaisesRegex(ValueError, 'exact package versions'):
+                requirement_versions(requirements)
 
 
 if __name__ == "__main__":
