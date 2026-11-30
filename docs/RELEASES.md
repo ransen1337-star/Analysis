@@ -18,7 +18,7 @@ not create release assets.
 Example:
 
 ```text
-Prepare Cortex 1.2.0 [release]
+Prepare Cortex 1.2.1 [release]
 ```
 
 The workflow verifies the marker, checks that the push changed the changelog,

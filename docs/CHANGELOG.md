@@ -2,15 +2,49 @@
 
 All notable changes to Cortex are documented in this file.
 
-## Unreleased
+## 1.2.1
 
-- 每周及手动构建各平台的 Python 离线依赖包，按锁文件哈希发布依赖镜像，并校验压缩包与每个 wheel 的 SHA-256。
-- 更新前比较当前环境与锁文件；依赖无变化时跳过安装，仅为新增或版本变化的依赖创建隔离环境，支持选择 GitHub 依赖包或 HTTPS pip 软件源。
-- 更新界面加入阶段进度、滚动视差与品牌重启动画；确认新服务启动后结束动画并刷新页面。
-- 左侧栏增加 GitHub 链接与需要确认的停止服务入口。
-- 修复 Windows 发布包及恢复快照的路径格式，保持文件完整性清单跨平台可用。
-- 修复多次更新后旧依赖元数据可能覆盖当前版本判断的问题，补齐依赖源、完整性和启动失败的中文提示。
-- 未配置自定义 CA 时复用当前 Python 的证书包，避免因证书路径缺失导致依赖安装失败。
+### 简体中文
+
+发布日期：2026-12-01
+
+#### 新增与改进
+
+- 更新页调整为清晰的版本操作与还原点双栏区，下方集中展示当前版本更新日志；小屏幕下自动切换为单列。
+- 更新日志随网站语言切换为简体中文或 English，避免同一页面混排两种语言。
+- 每周及手动构建 Linux、macOS、Windows 多平台 Python 3.12/3.13 离线依赖包，并按锁文件哈希发布依赖镜像。
+- 更新前比较当前环境与依赖锁文件；无变化时跳过环境创建和安装，有变化时仅安装新增或版本变化的锁定依赖。
+- 更新时可选择 GitHub 离线依赖包或 HTTPS pip 软件源；安装前校验平台、Python 版本、锁文件、压缩包及 wheel 哈希。
+- 更新过程显示阶段进度和下载进度，并加入视差品牌动画；新服务确认启动后结束动画并刷新页面。
+- 左侧栏增加 GitHub 项目链接与需要确认的停止服务入口。
+
+#### 修复
+
+- 修复 Windows 发布包和恢复快照的文件清单路径格式，确保跨平台完整性校验正常。
+- 修复多版本环境中重复依赖元数据可能导致版本判断错误的问题。
+- 补齐依赖源、完整性校验、平台匹配和启动失败的中文提示。
+- 未设置自定义证书时使用当前 Python 的证书包，减少依赖安装时的 TLS 证书错误。
+
+### English
+
+Release date: 2026-12-01
+
+#### Added and improved
+
+- Reworked the update page into a clear two-column area for release actions and restore points, with the current release notes below; narrow screens switch to a single column.
+- Release notes now follow the website language and display in Simplified Chinese or English without mixing both languages.
+- Added weekly and manual builds of offline Python 3.12/3.13 dependency packages for Linux, macOS, and Windows, published against the dependency lock hash.
+- The updater compares the active environment with the dependency lock first. It skips environment creation and installation when nothing changed, and installs only missing or changed locked packages otherwise.
+- Added a choice of GitHub wheelhouse packages or an HTTPS pip index. Packages are checked against the platform, Python version, lock hash, archive digest, and wheel hashes before installation.
+- Added phase and download progress with parallax brand motion; the page completes its transition and reloads after confirming the new service has started.
+- Added a GitHub project link and a confirmation-protected stop-service action to the sidebar.
+
+#### Fixed
+
+- Normalized release and restore manifest paths so integrity checks work across operating systems.
+- Fixed dependency version detection when multiple release environments expose duplicate package metadata.
+- Added clear errors for dependency sources, integrity checks, platform mismatches, and startup failures.
+- Reuse the active Python certificate bundle when no custom certificate is configured, reducing TLS errors during dependency installation.
 
 ## 1.2.0
 

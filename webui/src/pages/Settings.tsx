@@ -675,7 +675,7 @@ export default function Settings() {
   );
 }
 function Updates({ managed }: { managed: boolean }) {
-  const { t } = useApp();
+  const { t, lang } = useApp();
   const [release, setRelease] = useState<any>(null);
   const [state, setState] = useState<any>({ stage: "idle" });
   const [points, setPoints] = useState<any[]>([]);
@@ -843,7 +843,7 @@ function Updates({ managed }: { managed: boolean }) {
         </p>
       )}
       {active && <UpdateJourney state={state} t={t} />}
-      <div className="form-stack">
+      <div className="update-overview">
         <section className="panel settings-panel">
             <div className="section-heading">
               <h2>{t("正式版本", "Official releases")}</h2>
@@ -969,7 +969,8 @@ function Updates({ managed }: { managed: boolean }) {
               </div>
             )}
           </section>
-        <section className="panel changelog-panel">
+      </div>
+      <section className="panel changelog-panel">
           <div className="section-heading">
             <h2>{t("更新日志", "Changelog")}</h2>
             <span className="subtle">
@@ -978,15 +979,35 @@ function Updates({ managed }: { managed: boolean }) {
           </div>
           <div className="changelog">
             <Markdown>
-              {release?.notes ||
-                changelog ||
-                t("暂无更新日志", "No release notes")}
+              {localizedChangelog(release?.notes || "", lang, release?.version || version)
+                || localizedChangelog(changelog, lang, release?.version || version)
+                || t("暂无更新日志", "No release notes")}
             </Markdown>
           </div>
         </section>
-      </div>
     </div>
   );
+}
+
+function localizedChangelog(source: string, language: string, version: string) {
+  if (!source) return "";
+  const sections = source.split(/^##\s+/m).slice(1).map(section => {
+    const newline = section.indexOf("\n");
+    return { title: (newline < 0 ? section : section.slice(0, newline)).trim(),
+      body: newline < 0 ? "" : section.slice(newline + 1).trim() };
+  });
+  const selected = (version
+    ? sections.find(section => section.title.replace(/^v/, "") === version.replace(/^v/, ""))
+    : sections.find(section => /^v?\d+\.\d+\.\d+$/.test(section.title)));
+  const body = selected?.body || (sections.length ? "" : source);
+  const localeHeadings = [...body.matchAll(/^###\s+(简体中文|中文|English)\s*$/gm)];
+  if (!localeHeadings.length) return "";
+  const wanted = language === "zh" ? new Set(["简体中文", "中文"]) : new Set(["English"]);
+  const heading = localeHeadings.find(item => wanted.has(item[1]));
+  if (!heading || heading.index === undefined) return "";
+  const start = heading.index + heading[0].length;
+  const next = localeHeadings.find(item => (item.index ?? -1) > heading.index!);
+  return body.slice(start, next?.index ?? body.length).trim();
 }
 
 
